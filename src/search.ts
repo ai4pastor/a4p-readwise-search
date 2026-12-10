@@ -23,6 +23,34 @@ export function highlightTime(h: ReadwiseHighlight): string {
 
 const MAX_RESULTS = 100;
 
+/**
+ * 목록에 보일 하이라이트를 정하는 규칙.
+ * Readwise에서 지운 것(is_deleted)과 버린 것(is_discard)은 메모 노트를 만들어 둔 것만 보인다.
+ * showDiscarded(설정 "버린 밑줄 숨기기"를 끔)면 버린 것은 노트가 없어도 보인다.
+ */
+export interface Visibility {
+  hasNote?: (highlightId: number) => boolean;
+  showDiscarded?: boolean;
+}
+
+/** 예전 호출(메모 노트 판정 함수만 넘김)도 그대로 받는다 */
+export type VisibilityArg = Visibility | ((highlightId: number) => boolean) | undefined;
+
+function toVisibility(v: VisibilityArg): Visibility {
+  return typeof v === "function" ? { hasNote: v } : v ?? {};
+}
+
+export function isVisibleHighlight(h: ReadwiseHighlight, v: VisibilityArg): boolean {
+  const vis = toVisibility(v);
+  const hidden = h.is_deleted || (h.is_discard && !vis.showDiscarded);
+  return !hidden || vis.hasNote?.(h.id) === true;
+}
+
+/** 메모 노트 덕분에만 보이는 하이라이트인지 — 그 노트가 없어지면 목록에서 빠져야 한다 */
+export function isKeptByNote(h: ReadwiseHighlight, v: VisibilityArg): boolean {
+  return Boolean(h.is_deleted || (h.is_discard && !toVisibility(v).showDiscarded));
+}
+
 /** 검색 대상 필드 (소문자) */
 interface HitFields {
   text: string;
@@ -35,11 +63,11 @@ interface HitFields {
   tagNames: string[];
 }
 
-/** 책·카테고리·태그 필터와 톰스톤 규칙을 통과한 하이라이트마다 visit을 부른다 */
+/** 책·카테고리·태그 필터와 보임 규칙(지운 것·버린 것)을 통과한 하이라이트마다 visit을 부른다 */
 function forEachCandidate(
   books: ReadwiseBook[],
   filters: ActiveFilters,
-  hasNote: ((highlightId: number) => boolean) | undefined,
+  vis: VisibilityArg,
   visit: (h: ReadwiseHighlight, book: ReadwiseBook, f: HitFields) => void,
 ): void {
   for (const book of books) {
@@ -60,8 +88,8 @@ function forEachCandidate(
     const bookTagsLower = bookTagNames.join(" ").toLowerCase();
 
     for (const h of book.highlights ?? []) {
-      // Readwise에서 지운 하이라이트는 메모 노트를 만들어 둔 것만 보인다
-      if (h.is_deleted && !hasNote?.(h.id)) continue;
+      // Readwise에서 지웠거나 버린 하이라이트는 메모 노트를 만들어 둔 것만 보인다
+      if (!isVisibleHighlight(h, vis)) continue;
 
       const hTagNames = (h.tags ?? []).map((t) => t.name);
       const allTagNames = [...hTagNames, ...bookTagNames];
@@ -134,10 +162,10 @@ function forEachMatchingCandidate(
   books: ReadwiseBook[],
   q: ParsedQuery,
   filters: ActiveFilters,
-  hasNote: ((highlightId: number) => boolean) | undefined,
+  vis: VisibilityArg,
   visit: (c: Candidate) => void,
 ): void {
-  forEachCandidate(books, filters, hasNote, (h, book, f) => {
+  forEachCandidate(books, filters, vis, (h, book, f) => {
     const c: Candidate = { h, book, f, haystack: haystackOf(f) };
     if (passesQuery(q, c)) visit(c);
   });
@@ -149,10 +177,10 @@ function matchAll(
   terms: string[],
   q: ParsedQuery,
   filters: ActiveFilters,
-  hasNote: ((highlightId: number) => boolean) | undefined,
+  vis: VisibilityArg,
 ): SearchHit[] {
   const hits: SearchHit[] = [];
-  forEachMatchingCandidate(books, q, filters, hasNote, (c) => {
+  forEachMatchingCandidate(books, q, filters, vis, (c) => {
     if (!terms.every((t) => termMatches(t, c))) return;
     hits.push({ highlight: c.h, book: c.book, score: scoreTerms(terms, c) });
   });
@@ -164,11 +192,11 @@ export function searchHighlights(
   rawQuery: string,
   filters: ActiveFilters = {},
   sort: SortMode = "relevance",
-  /** Readwise에서 지운 하이라이트(톰스톤)를 보여줄지 판정 — 메모 노트가 있으면 true */
-  hasNote?: (highlightId: number) => boolean,
+  /** Readwise에서 지웠거나 버린 하이라이트를 보여 줄지 — 메모 노트 판정 함수 또는 Visibility */
+  vis?: VisibilityArg,
 ): SearchHit[] {
   const q = parseQuery(rawQuery);
-  const hits = matchAll(books, q.terms, q, filters, hasNote);
+  const hits = matchAll(books, q.terms, q, filters, vis);
   applySort(hits, sort, q.terms.length > 0);
   return hits.slice(0, MAX_RESULTS);
 }
@@ -237,7 +265,7 @@ function runStages(
   books: ReadwiseBook[],
   rawQuery: string,
   filters: ActiveFilters,
-  hasNote: ((highlightId: number) => boolean) | undefined,
+  vis: VisibilityArg,
 ): SearchOutcome {
   const q = parseQuery(rawQuery);
   const fieldTerms = [...q.fields.book, ...q.fields.author, ...q.fields.tag, ...q.fields.note];
@@ -249,7 +277,7 @@ function runStages(
   ): SearchOutcome => ({ hits, mode, terms: [...terms, ...fieldTerms], query: q, converted });
 
   const terms = q.terms;
-  const exact = matchAll(books, terms, q, filters, hasNote);
+  const exact = matchAll(books, terms, q, filters, vis);
   if (exact.length > 0 || terms.length === 0) return done(exact, "all", terms);
 
   // 한영 전환을 잊고 친 낱말 — 영문만으로 된 낱말이 두 음절 이상 온전한 한글이 될 때만 바꾼다
@@ -264,14 +292,14 @@ function runStages(
     return t;
   });
   if (converted.length > 0) {
-    const hits = matchAll(books, hangulTerms, q, filters, hasNote);
+    const hits = matchAll(books, hangulTerms, q, filters, vis);
     if (hits.length > 0) return done(hits, "qwerty", hangulTerms, converted);
   }
 
   // 따옴표 구절은 조사를 떼지 않는다
   const stems = terms.map((t) => (t.includes(" ") ? t : stripKoreanEnding(t)));
   if (stems.some((s, i) => s !== terms[i])) {
-    const stemmed = matchAll(books, stems, q, filters, hasNote);
+    const stemmed = matchAll(books, stems, q, filters, vis);
     if (stemmed.length > 0) return done(stemmed, "stem", stems);
   }
 
@@ -279,7 +307,7 @@ function runStages(
   if (keys.length < 2) return done([], "all", terms);
   const need = Math.max(1, Math.floor(keys.length / 2));
   const hits: SearchHit[] = [];
-  forEachMatchingCandidate(books, q, filters, hasNote, (c) => {
+  forEachMatchingCandidate(books, q, filters, vis, (c) => {
     const matched = keys.filter((k) => termMatches(k, c));
     if (matched.length < need) return;
     // 본문·메모에서 맞은 낱말 수가 먼저, 같으면 지금까지의 관련도 점수
@@ -295,9 +323,9 @@ export function searchWithFallback(
   rawQuery: string,
   filters: ActiveFilters = {},
   sort: SortMode = "relevance",
-  hasNote?: (highlightId: number) => boolean,
+  vis?: VisibilityArg,
 ): SearchOutcome {
-  const outcome = runStages(books, rawQuery, filters, hasNote);
+  const outcome = runStages(books, rawQuery, filters, vis);
   sortHits(outcome.hits, outcome.mode, sort, outcome.terms.length > 0);
   return { ...outcome, hits: outcome.hits.slice(0, MAX_RESULTS) };
 }
@@ -306,9 +334,9 @@ export function searchWithFallback(
 export function queryAll(
   books: ReadwiseBook[],
   rawQuery: string,
-  hasNote?: (highlightId: number) => boolean,
+  vis?: VisibilityArg,
 ): SearchOutcome {
-  return runStages(books, rawQuery, {}, hasNote);
+  return runStages(books, rawQuery, {}, vis);
 }
 
 /** 일부 일치 결과는 맞은 낱말 수 순서가 의미라서 정렬 설정과 관계없이 관련도 순으로 둔다 */

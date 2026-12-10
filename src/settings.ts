@@ -53,6 +53,8 @@ export interface ReadwiseSearchSettings {
   syncOnStartup: boolean;
   /** 큰 검색 창의 최근 검색어 — 최근 것이 앞 (v0.4.0) */
   recentQueries: string[];
+  /** Readwise에서 버림(discard)으로 표시한 하이라이트를 목록에서 숨긴다 — 메모 노트가 있는 것은 남김 (v0.4.1) */
+  hideDiscarded: boolean;
 }
 
 export const DEFAULT_SETTINGS: ReadwiseSearchSettings = {
@@ -72,6 +74,7 @@ export const DEFAULT_SETTINGS: ReadwiseSearchSettings = {
   autoSyncMinutes: 60,
   syncOnStartup: true,
   recentQueries: [],
+  hideDiscarded: true,
 };
 
 export class ReadwiseSearchSettingTab extends PluginSettingTab {
@@ -376,6 +379,19 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("버린 밑줄 숨기기")
+      .setDesc(
+        "Readwise에서 '버림(discard)'으로 표시한 하이라이트를 검색 결과와 목록에서 뺍니다. 메모 노트를 만들어 둔 것은 '버린 밑줄' 표시와 함께 남습니다. (기본 켬)",
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.hideDiscarded).onChange(async (value) => {
+          this.plugin.settings.hideDiscarded = value;
+          await this.plugin.persist();
+          this.plugin.applyVisibilityToViews();
+        }),
+      );
+
+    new Setting(containerEl)
       .setName("결과 카드 글자 크기")
       .setDesc("하이라이트 카드의 제목·본문 글자 크기입니다. (기본 90%)")
       .addSlider((slider) =>
@@ -456,7 +472,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
     let fallback: CitationSource | null = null;
     for (const book of this.plugin.cache.books) {
       for (const highlight of book.highlights ?? []) {
-        if (highlight.is_deleted) continue;
+        if (highlight.is_deleted || highlight.is_discard) continue;
         const src = sourceFromHit({ highlight, book, score: 0 });
         if (book.category === "books" && highlight.location_type === "page" && highlight.location > 0) {
           return src;

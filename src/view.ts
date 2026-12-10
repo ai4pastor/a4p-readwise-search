@@ -25,11 +25,18 @@ import {
   FilterOptions,
   hasActiveFilters,
 } from "./filters";
-import { formatRelative, renderTextWithMarks } from "./hit-render";
+import { formatRelative, highlightSpotLink, renderTextWithMarks } from "./hit-render";
 import type ReadwiseSearchPlugin from "./main";
 import type { NoteIndexChange } from "./note-index";
 import { describeQuery } from "./query";
-import { highlightTime, SearchHit, searchWithFallback, SortMode } from "./search";
+import {
+  highlightTime,
+  isKeptByNote,
+  isVisibleHighlight,
+  SearchHit,
+  searchWithFallback,
+  SortMode,
+} from "./search";
 import { DailyReview, DailyReviewHighlight } from "./types";
 
 export const VIEW_TYPE_READWISE_SEARCH = "a4p-readwise-search-view";
@@ -222,7 +229,8 @@ export class ReadwiseSearchView extends ItemView {
   }
 
   private rebuildFilterOptions() {
-    this.options = collectFilterOptions(this.plugin.cache.books);
+    const vis = this.plugin.visibility();
+    this.options = collectFilterOptions(this.plugin.cache.books, (h) => isVisibleHighlight(h, vis));
   }
 
   private scheduleSearch() {
@@ -392,9 +400,13 @@ export class ReadwiseSearchView extends ItemView {
     const query = this.currentQuery.trim();
     const filtersActive = hasActiveFilters(this.filters);
     const isDefaultView = !query && !filtersActive;
-    // Readwise에서 지운 하이라이트는 메모 노트가 있는 것만 보인다
-    const outcome = searchWithFallback(books, query, this.filters, this.sortMode, (id) =>
-      this.plugin.noteIndex.has(id),
+    // Readwise에서 지웠거나 버린 하이라이트는 메모 노트가 있는 것만 보인다
+    const outcome = searchWithFallback(
+      books,
+      query,
+      this.filters,
+      this.sortMode,
+      this.plugin.visibility(),
     );
     const hits = outcome.hits;
     this.markTerms = outcome.terms;
@@ -479,13 +491,18 @@ export class ReadwiseSearchView extends ItemView {
     const author = hit.book.author?.trim();
     if (author) subRow.createSpan({ cls: "a4p-rw-author", text: author });
     renderCategoryChip(subRow, hit.book.category);
+    // 메모 노트 덕분에만 보이는 카드 — 노트를 지우면 목록에서 빠진다 (refreshNoteButtons)
+    if (isKeptByNote(hit.highlight, this.plugin.visibility())) card.dataset.deleted = "1";
     if (hit.highlight.is_deleted) {
-      // Readwise에서 지웠지만 메모 노트가 있어 남긴 하이라이트 — 노트를 지우면 목록에서 빠진다
       card.addClass("is-deleted");
-      card.dataset.deleted = "1";
       subRow
         .createSpan({ cls: "a4p-rw-deleted-chip", text: "Readwise에서 삭제됨" })
         .setAttr("aria-label", "Readwise에서 지운 하이라이트입니다. 메모 노트가 있어 남겨 두었습니다");
+    } else if (hit.highlight.is_discard) {
+      card.addClass("is-deleted");
+      subRow
+        .createSpan({ cls: "a4p-rw-deleted-chip", text: "버린 밑줄" })
+        .setAttr("aria-label", "Readwise에서 버림(discard)으로 표시한 하이라이트입니다");
     }
     // 실제로 하이라이트한 시각 기준 (Readwise updated_at은 재업로드로 옛 항목도 갱신됨)
     const whenIso = highlightTime(hit.highlight);
@@ -533,16 +550,18 @@ export class ReadwiseSearchView extends ItemView {
       void createHighlightNoteFromHit(this.app, this.plugin.settings, this.plugin.noteIndex, hit);
     });
 
-    const rwUrl = `https://readwise.io/bookreview/${hit.book.user_book_id}`;
+    // 그 밑줄 자리로 바로 가는 주소(Reader·원문)가 있으면 그것 먼저, 없으면 Readwise 책 페이지
+    const spot = highlightSpotLink(hit.highlight.url);
+    const rwUrl = spot?.url ?? `https://readwise.io/bookreview/${hit.book.user_book_id}`;
     const rwLink = actions.createEl("a", { href: rwUrl, cls: "a4p-rw-link" });
     const linkIcon = rwLink.createSpan({ cls: "a4p-rw-link-icon" });
     setIcon(linkIcon, "external-link");
-    rwLink.createSpan({ text: "Readwise" });
+    rwLink.createSpan({ text: spot?.label ?? "Readwise" });
     rwLink.setAttr("target", "_blank");
     rwLink.setAttr("rel", "noopener");
     rwLink.setAttr(
       "aria-label",
-      "Readwise 책 페이지로 이동 (그곳에서 'Find similar highlights' 사용 가능)",
+      spot?.hint ?? "Readwise 책 페이지로 이동 (그곳에서 'Find similar highlights' 사용 가능)",
     );
   }
 
@@ -592,6 +611,15 @@ export class ReadwiseSearchView extends ItemView {
       if (!exists && btn.closest(".a4p-rw-card")?.hasAttribute("data-deleted")) dropTombstone = true;
     });
     if (dropTombstone && this.activeTab === "search") this.runSearch();
+  }
+
+  /** 설정 "버린 밑줄 숨기기"가 바뀌면 태그 목록과 결과를 다시 그린다 */
+  applyVisibility() {
+    this.rebuildFilterOptions();
+    if (this.activeTab === "search") {
+      this.renderFilters();
+      this.runSearch();
+    }
   }
 
   /** 설정의 기본 정렬이 바뀌면 열린 패널에도 즉시 반영 */

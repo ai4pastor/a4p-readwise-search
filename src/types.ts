@@ -37,7 +37,10 @@ export interface ReadwiseBook {
   cover_image_url: string | null;
   unique_url: string | null;
   category: "books" | "articles" | "tweets" | "podcasts" | "supplementals";
+  /** 글 전체에 붙인 메모 (Readwise 문서 메모) */
   document_note: string | null;
+  /** 글 요약 — Reader로 읽은 글·영상에 들어온다 (큰 검색 창 미리보기에 표시, v0.4.1) */
+  summary?: string | null;
   readwise_url: string;
   source_url: string | null;
   book_tags: ReadwiseTag[];

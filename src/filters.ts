@@ -1,4 +1,4 @@
-import { ReadwiseBook } from "./types";
+import { ReadwiseBook, ReadwiseHighlight } from "./types";
 
 export interface BookOption {
   id: number;
@@ -22,7 +22,11 @@ export interface ActiveFilters {
   categories?: Set<string>;
 }
 
-export function collectFilterOptions(books: ReadwiseBook[]): FilterOptions {
+export function collectFilterOptions(
+  books: ReadwiseBook[],
+  /** 목록에 보이는 하이라이트인지 — 숨긴 것(버린 밑줄 등)의 태그는 세지 않는다 */
+  isVisible?: (h: ReadwiseHighlight) => boolean,
+): FilterOptions {
   const bookOpts: BookOption[] = books.map((b) => ({
     id: b.user_book_id,
     label: b.author ? `${b.title} — ${b.author}` : b.title || "제목 없음",
@@ -38,6 +42,7 @@ export function collectFilterOptions(books: ReadwiseBook[]): FilterOptions {
       tagCounts.set(t.name, (tagCounts.get(t.name) ?? 0) + 1);
     }
     for (const h of book.highlights ?? []) {
+      if (isVisible && !isVisible(h)) continue;
       for (const t of h.tags ?? []) {
         tagCounts.set(t.name, (tagCounts.get(t.name) ?? 0) + 1);
       }

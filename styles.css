@@ -1328,6 +1328,11 @@
   color: var(--color-red, #e5534b);
 }
 
+/* Readwise에서 버림(discard)으로 표시한 하이라이트 — 메모 노트가 있거나 숨기기를 껐을 때만 보인다 */
+.a4p-rw-bcard-badge.is-discarded {
+  color: var(--text-faint);
+}
+
 .a4p-rw-bcard-tag {
   padding: 0 7px;
   border: 1px solid var(--background-modifier-border);
@@ -1466,6 +1471,20 @@
   font-family: var(--font-monospace);
   font-size: 12px;
   line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* 글 요약 (Readwise summary) — 길면 그 안에서만 굴린다 */
+.a4p-rw-b-pv-summary {
+  max-height: 150px;
+  overflow: auto;
+  padding: 9px 12px;
+  border-left: 2px solid var(--background-modifier-border-hover);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;

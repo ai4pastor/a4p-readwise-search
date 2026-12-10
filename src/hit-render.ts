@@ -69,3 +69,24 @@ export function formatRelative(iso: string | null | undefined): string {
   if (diffSec < 365 * day) return `${Math.floor(diffSec / (30 * day))}달 전`;
   return `${Math.floor(diffSec / (365 * day))}년 전`;
 }
+
+/**
+ * 그 밑줄 자리로 바로 가는 주소 (v0.4.1). Reader로 읽은 글·영상의 밑줄에는 Reader에서 그 밑줄을 여는 주소가,
+ * 트윗 등에는 원문 주소가 `url`에 들어온다. 애플북스·킨들 책 밑줄에는 없다 → null (부르는 쪽이 Readwise 주소로 폴백).
+ */
+export function highlightSpotLink(
+  url: string | null | undefined,
+): { url: string; label: string; hint: string } | null {
+  const u = (url ?? "").trim();
+  if (!/^https?:\/\//i.test(u)) return null;
+  let host = "";
+  try {
+    host = new URL(u).hostname;
+  } catch {
+    return null;
+  }
+  if (host === "read.readwise.io") {
+    return { url: u, label: "Reader", hint: "Reader에서 이 밑줄 자리 열기" };
+  }
+  return { url: u, label: "원문", hint: `원문에서 이 밑줄 열기 (${host})` };
+}

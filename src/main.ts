@@ -8,6 +8,7 @@ import {
   ReadwiseSearchSettingTab,
 } from "./settings";
 import { HighlightNoteIndex } from "./note-index";
+import type { Visibility } from "./search";
 import { SyncService } from "./sync";
 import { CachedData, EMPTY_CACHE } from "./types";
 import {
@@ -216,6 +217,14 @@ export default class ReadwiseSearchPlugin extends Plugin {
     new HighlightBrowserModal(this, opts).open();
   }
 
+  /** 목록에 보일 하이라이트 규칙 — 지운 것·버린 것은 메모 노트가 있을 때만 (설정 "버린 밑줄 숨기기") */
+  visibility(): Visibility {
+    return {
+      hasNote: (id) => this.noteIndex.has(id),
+      showDiscarded: !this.settings.hideDiscarded,
+    };
+  }
+
   notifyViews() {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_READWISE_SEARCH)) {
       const view = leaf.view;
@@ -227,6 +236,13 @@ export default class ReadwiseSearchPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_READWISE_SEARCH)) {
       const view = leaf.view;
       if (view instanceof ReadwiseSearchView) view.applyDefaultSort();
+    }
+  }
+
+  applyVisibilityToViews() {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_READWISE_SEARCH)) {
+      const view = leaf.view;
+      if (view instanceof ReadwiseSearchView) view.applyVisibility();
     }
   }
 

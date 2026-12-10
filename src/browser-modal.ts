@@ -13,11 +13,17 @@ import {
 } from "./citation-format";
 import type { ActiveFilters } from "./filters";
 import { createHighlightNoteFromHit } from "./highlight-note";
-import { formatRelative, renderTextWithMarks, snippetAround } from "./hit-render";
+import {
+  formatRelative,
+  highlightSpotLink,
+  renderTextWithMarks,
+  snippetAround,
+} from "./hit-render";
 import type ReadwiseSearchPlugin from "./main";
 import { describeQuery } from "./query";
 import {
   highlightTime,
+  isVisibleHighlight,
   MatchMode,
   queryAll,
   SearchHit,
@@ -189,9 +195,8 @@ export class HighlightBrowserModal extends Modal {
   /** 같은 책의 앞뒤 밑줄을 찾기 위한 책별 목록 (위치 → 하이라이트한 시각 순) */
   private indexBooks() {
     for (const book of this.plugin.cache.books) {
-      const items = (book.highlights ?? []).filter(
-        (h) => !h.is_deleted || this.plugin.noteIndex.has(h.id),
-      );
+      const vis = this.plugin.visibility();
+      const items = (book.highlights ?? []).filter((h) => isVisibleHighlight(h, vis));
       items.sort(
         (a, b) =>
           (a.location ?? 0) - (b.location ?? 0) ||
@@ -209,9 +214,7 @@ export class HighlightBrowserModal extends Modal {
   }
 
   private refresh() {
-    const outcome = queryAll(this.plugin.cache.books, this.query, (id) =>
-      this.plugin.noteIndex.has(id),
-    );
+    const outcome = queryAll(this.plugin.cache.books, this.query, this.plugin.visibility());
     this.outcome = outcome;
     this.mode = outcome.mode;
     this.terms = outcome.terms;
@@ -774,11 +777,12 @@ export class HighlightBrowserModal extends Modal {
 
     const tags = tagsOf(hit);
     const noted = this.plugin.noteIndex.has(h.id);
-    if ((h.note ?? "").trim() || noted || h.is_deleted || tags.length) {
+    if ((h.note ?? "").trim() || noted || h.is_deleted || h.is_discard || tags.length) {
       const foot = body.createDiv({ cls: "a4p-rw-bcard-foot" });
       if ((h.note ?? "").trim()) badge(foot, "message-square", "메모");
       if (noted) badge(foot, "file-check", "노트 있음", "is-noted");
       if (h.is_deleted) badge(foot, "trash-2", "Readwise에서 삭제됨", "is-deleted");
+      else if (h.is_discard) badge(foot, "archive-x", "버린 밑줄", "is-discarded");
       for (const t of tags.slice(0, 4)) foot.createSpan({ cls: "a4p-rw-bcard-tag", text: `#${t}` });
     }
 
@@ -874,6 +878,7 @@ export class HighlightBrowserModal extends Modal {
     const pos = siblings.findIndex((x) => x.id === h.id);
     if (pos >= 0) sub.createSpan({ text: `이 책 ${siblings.length}개 중 ${pos + 1}번째` });
     if (h.is_deleted) sub.createSpan({ cls: "a4p-rw-deleted-chip", text: "Readwise에서 삭제됨" });
+    else if (h.is_discard) sub.createSpan({ cls: "a4p-rw-deleted-chip", text: "버린 밑줄" });
 
     renderTextWithMarks(el.createDiv({ cls: "a4p-rw-b-pv-text" }), (h.text ?? "").trim(), this.terms);
 
@@ -882,6 +887,12 @@ export class HighlightBrowserModal extends Modal {
       const box = el.createDiv({ cls: "a4p-rw-b-pv-note" });
       box.createDiv({ cls: "a4p-rw-b-pv-label", text: "Readwise 메모" });
       renderTextWithMarks(box.createDiv(), note, this.terms);
+    }
+    const docNote = (book.document_note ?? "").trim();
+    if (docNote) {
+      const box = el.createDiv({ cls: "a4p-rw-b-pv-note" });
+      box.createDiv({ cls: "a4p-rw-b-pv-label", text: "글 전체 메모" });
+      renderTextWithMarks(box.createDiv(), docNote, this.terms);
     }
     const tags = tagsOf(hit);
     if (tags.length) {
@@ -909,13 +920,16 @@ export class HighlightBrowserModal extends Modal {
     setIcon(copy.createSpan(), "copy");
     copy.createSpan({ text: "복사" });
     copy.addEventListener("click", () => void this.copy(hit));
-    const url = h.readwise_url || book.readwise_url;
+    // 그 밑줄 자리로 바로 가는 주소가 있으면 그것 먼저, 없으면 Readwise의 하이라이트 화면
+    const spot = highlightSpotLink(h.url);
+    const url = spot?.url || h.readwise_url || book.readwise_url;
     if (url) {
       const link = actions.createEl("a", { cls: "a4p-rw-b-ghost", href: url });
       setIcon(link.createSpan(), "external-link");
-      link.createSpan({ text: "Readwise" });
+      link.createSpan({ text: spot?.label ?? "Readwise" });
       link.setAttr("target", "_blank");
       link.setAttr("rel", "noopener");
+      link.setAttr("aria-label", spot?.hint ?? "Readwise에서 이 하이라이트 열기");
     }
 
     const outSec = el.createDiv({ cls: "a4p-rw-b-pv-sec" });
@@ -927,6 +941,16 @@ export class HighlightBrowserModal extends Modal {
       await this.plugin.persist();
       out.setText(formatHitCitation(hit, citationOptions(this.plugin.settings)));
     });
+
+    // Reader로 읽은 글·영상에 들어와 있는 요약 — 이 밑줄이 어떤 글에서 나왔는지 떠올리게 (v0.4.1)
+    const summary = (book.summary ?? "").trim();
+    if (summary) {
+      const sec = el.createDiv({ cls: "a4p-rw-b-pv-sec" });
+      const label = sec.createDiv({ cls: "a4p-rw-b-pv-label" });
+      setIcon(label.createSpan({ cls: "a4p-rw-b-pv-label-icon" }), "align-left");
+      label.createSpan({ text: "이 글 요약" });
+      sec.createDiv({ cls: "a4p-rw-b-pv-summary", text: summary });
+    }
 
     if (pos >= 0 && siblings.length > 1) {
       const ctx = el.createDiv({ cls: "a4p-rw-b-pv-sec" });
