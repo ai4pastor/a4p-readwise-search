@@ -37,14 +37,17 @@
 
 .a4p-rw-tab:hover {
   color: var(--text-normal);
-  background: var(--background-modifier-hover);
 }
 
+/* 켜진 탭 — 바탕은 깔지 않고 밑줄·굵은 글자·강조색 아이콘으로 */
 .a4p-rw-tab.is-active {
-  color: var(--interactive-accent);
-  font-weight: 600;
+  color: var(--text-normal);
+  font-weight: 700;
   border-bottom-color: var(--interactive-accent);
-  background: var(--background-modifier-hover);
+}
+
+.a4p-rw-tab.is-active .a4p-rw-tab-icon {
+  color: var(--interactive-accent);
 }
 
 .a4p-rw-tab-icon {
@@ -384,24 +387,41 @@
   transform: translateY(1px);
 }
 
-.a4p-rw-insert {
+/* 카드의 단추 — 「인용 삽입」만 강조색으로 채우고 나머지는 외곽선.
+   옵시디언 기본 button 규칙(button:not(.clickable-icon))이 클래스 하나짜리 규칙을 이기므로 패널 클래스를 함께 쓴다. */
+.a4p-rw-panel .a4p-rw-insert {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
-  border-color: transparent;
+  border-color: var(--interactive-accent);
+  box-shadow: none;
 }
 
-.a4p-rw-insert:hover {
+.a4p-rw-panel .a4p-rw-insert:hover {
   background: var(--interactive-accent-hover);
+  border-color: var(--interactive-accent-hover);
+}
+
+.a4p-rw-panel .a4p-rw-btn {
+  background: transparent;
+  border-color: var(--background-modifier-border-hover);
+  box-shadow: none;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.a4p-rw-panel .a4p-rw-btn:hover {
+  background: transparent;
+  border-color: var(--interactive-accent);
+  color: var(--text-accent);
 }
 
 /* 노트가 이미 있는 highlight: "노트 열기" — 액센트 테두리로 "노트 생성"(중립)과 구분 */
-.a4p-rw-btn.is-existing {
+.a4p-rw-panel .a4p-rw-btn.is-existing {
   border-color: var(--interactive-accent);
   color: var(--text-accent);
   background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
 }
 
-.a4p-rw-btn.is-existing:hover {
+.a4p-rw-panel .a4p-rw-btn.is-existing:hover {
   background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
 }
 
@@ -438,38 +458,41 @@
   position: relative;
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
-  border-left: 3px solid var(--interactive-accent);
   border-radius: 10px;
-  padding: 12px 14px 14px 16px;
+  padding: 12px 14px 14px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   cursor: grab;
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    transform 0.14s ease,
-    box-shadow 0.14s ease,
-    opacity 0.14s ease;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
 }
 
+/* 왼쪽 색 막대 — 카드 안쪽에 떠 있는 둥근 띠. 색은 종류 색(큰 검색 창의 카드와 같다) */
+.a4p-rw-card::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--a4p-rw-cat, var(--interactive-accent));
+}
+
+/* 마우스를 올리면 카드는 제자리에 두고(들썩임·그림자 없음) 테두리 전체에 종류 색이 들어온다 */
 .a4p-rw-card:hover {
-  background: var(--background-secondary-alt, var(--background-secondary));
-  border-color: var(--background-modifier-border-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.10);
-  z-index: 1;
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
 }
 
 .a4p-rw-card:active {
   cursor: grabbing;
-  transform: translateY(-1px);
 }
 
+/* 끌어 옮기는 동안 — 테두리 두 겹 + 흐리게 */
 .a4p-rw-card.is-dragging {
   opacity: 0.55;
-  box-shadow: 0 0 0 2px var(--interactive-accent) inset;
-  transform: none;
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
+  box-shadow: inset 0 0 0 1px var(--a4p-rw-cat, var(--interactive-accent));
 }
 
 .a4p-rw-drag-handle {
@@ -596,8 +619,6 @@
 
 .a4p-rw-card.is-deleted {
   border-style: dashed;
-  border-left-style: solid;
-  border-left-color: var(--text-faint);
 }
 
 .a4p-rw-body {
@@ -805,11 +826,18 @@
   padding: 0;
 }
 
-.a4p-rw-browser .is-books { --a4p-rw-cat: var(--color-blue, #4084f0); }
-.a4p-rw-browser .is-articles { --a4p-rw-cat: var(--color-orange, #e88a40); }
-.a4p-rw-browser .is-tweets { --a4p-rw-cat: var(--color-cyan, #20b2aa); }
-.a4p-rw-browser .is-podcasts { --a4p-rw-cat: var(--color-purple, #9b59b6); }
-.a4p-rw-browser .is-supplementals { --a4p-rw-cat: var(--color-green, #638e63); }
+/* 종류 색 — 왼쪽 막대·올림 테두리·선택 테두리가 함께 쓴다 (큰 창과 사이드 패널 공통) */
+.a4p-rw-browser .is-books,
+.a4p-rw-panel .a4p-rw-card.is-books { --a4p-rw-cat: var(--color-blue, #4084f0); }
+.a4p-rw-browser .is-articles,
+.a4p-rw-panel .a4p-rw-card.is-articles { --a4p-rw-cat: var(--color-orange, #e88a40); }
+.a4p-rw-browser .is-tweets,
+.a4p-rw-panel .a4p-rw-card.is-tweets { --a4p-rw-cat: var(--color-cyan, #20b2aa); }
+.a4p-rw-browser .is-podcasts,
+.a4p-rw-panel .a4p-rw-card.is-podcasts { --a4p-rw-cat: var(--color-purple, #9b59b6); }
+.a4p-rw-browser .is-supplementals,
+.a4p-rw-panel .a4p-rw-card.is-supplementals { --a4p-rw-cat: var(--color-green, #638e63); }
+.a4p-rw-panel .a4p-rw-card.is-deleted { --a4p-rw-cat: var(--text-faint); }
 
 .a4p-rw-b-root {
   height: 100%;
@@ -1043,9 +1071,9 @@
 }
 
 .a4p-rw-browser .a4p-rw-b-ghost:hover {
-  color: var(--text-normal);
-  border-color: var(--background-modifier-border-hover);
-  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+  border-color: var(--interactive-accent);
+  background: transparent;
 }
 
 .a4p-rw-browser .a4p-rw-b-cta {
@@ -1194,59 +1222,75 @@
   position: relative;
   display: flex;
   gap: 10px;
-  padding: 10px 12px 10px 14px;
+  padding: 10px 12px 10px 16px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 10px;
   background: var(--background-primary);
   cursor: pointer;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  /* ↑↓로 옮길 때 카드가 목록 가장자리에 붙지 않게 */
+  scroll-margin: 8px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
 }
 
 .a4p-rw-bcard::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
+  left: 5px;
+  top: 9px;
+  bottom: 9px;
   width: 3px;
   border-radius: 3px;
   background: var(--a4p-rw-cat, var(--text-faint));
 }
 
+/* 카드의 세 상태 — 올림: 테두리에 종류 색 · 지금 보는 것: 그 테두리가 두 겹 · 고른 것: 바탕에 강조색.
+   테두리와 바탕이 서로 다른 뜻을 맡아, 「지금 보면서 고른 카드」도 한눈에 읽힌다. */
 .a4p-rw-bcard:hover {
-  border-color: var(--background-modifier-border-hover);
-  background: var(--background-primary-alt);
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
 }
 
-.a4p-rw-bcard.is-current {
-  border-color: var(--interactive-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 7%, var(--background-primary));
+.a4p-rw-bcard.is-current,
+.a4p-rw-bcard.is-current:hover {
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
+  box-shadow: inset 0 0 0 1px var(--a4p-rw-cat, var(--interactive-accent));
 }
 
+/* 지금 보는 카드는 굵은 테두리가 종류 색을 맡는다 — 왼쪽 막대까지 있으면 줄이 두 겹으로 보인다 */
+.a4p-rw-bcard.is-current::before {
+  display: none;
+}
+
+.a4p-rw-bcard.is-selected {
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+
+/* 고르기 칸 — 고르면 넣을 순서(1, 2, 3…)가 적힌다 */
 .a4p-rw-bcard-check {
   flex: none;
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+  min-width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  padding: 0 3px;
   border: 1.5px solid var(--background-modifier-border-hover);
-  border-radius: 4px;
+  border-radius: 5px;
+  background: var(--background-primary);
+  color: var(--text-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.a4p-rw-bcard-check:hover {
+  border-color: var(--interactive-accent);
 }
 
 .a4p-rw-bcard.is-selected .a4p-rw-bcard-check {
   border-color: var(--interactive-accent);
   background: var(--interactive-accent);
-}
-
-.a4p-rw-bcard.is-selected .a4p-rw-bcard-check::after {
-  content: "";
-  width: 8px;
-  height: 4px;
-  border: 2px solid var(--text-on-accent);
-  border-top: 0;
-  border-right: 0;
-  transform: rotate(-45deg) translate(1px, -1px);
 }
 
 .a4p-rw-bcard-body {
@@ -1414,15 +1458,43 @@
   color: var(--text-muted);
 }
 
+/* 카드를 바꿔 고르면 미리보기가 목록 쪽에서 살짝 밀려 들어온다 — 내용이 바뀐 것을 알아채게.
+   같은 카드를 다시 그릴 때(검색어를 치는 중)는 움직이지 않는다 (browser-modal.ts renderPreview) */
+@keyframes a4p-rw-pv-in {
+  from { opacity: 0.35; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.a4p-rw-b-preview.is-entering > * {
+  animation: a4p-rw-pv-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a4p-rw-b-preview.is-entering > * {
+    animation: none;
+  }
+}
+
 .a4p-rw-b-pv-text {
-  padding: 12px 14px;
-  border-left: 3px solid var(--a4p-rw-cat, var(--interactive-accent));
+  position: relative;
+  padding: 12px 14px 12px 18px;
   border-radius: 10px;
   background: var(--background-secondary);
   font-size: 14.5px;
   line-height: 1.75;
   white-space: pre-wrap;
   user-select: text;
+}
+
+.a4p-rw-b-pv-text::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--a4p-rw-cat, var(--interactive-accent));
 }
 
 .a4p-rw-b-pv-note {
@@ -1491,10 +1563,6 @@
 }
 
 .a4p-rw-b-ctx {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   margin-bottom: 6px;
   padding: 7px 10px;
   border: 1px solid var(--background-modifier-border);
@@ -1502,17 +1570,30 @@
   font-size: 12.5px;
   color: var(--text-muted);
   cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
 }
 
 .a4p-rw-b-ctx:hover {
   color: var(--text-normal);
-  border-color: var(--background-modifier-border-hover);
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
 }
 
-.a4p-rw-b-ctx.is-me {
+.a4p-rw-b-ctx-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.a4p-rw-b-ctx.is-me .a4p-rw-b-ctx-text {
   -webkit-line-clamp: 3;
-  border-color: var(--interactive-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+/* 지금 보는 밑줄 — 목록의 카드와 같은 두 겹 테두리 */
+.a4p-rw-b-ctx.is-me,
+.a4p-rw-b-ctx.is-me:hover {
+  border-color: var(--a4p-rw-cat, var(--interactive-accent));
+  box-shadow: inset 0 0 0 1px var(--a4p-rw-cat, var(--interactive-accent));
   color: var(--text-normal);
   cursor: default;
 }

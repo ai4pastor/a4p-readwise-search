@@ -131,6 +131,8 @@ export class HighlightBrowserModal extends Modal {
   private current: SearchHit | null = null;
   /** 고른 순서대로 넣는다 */
   private selected = new Map<number, SearchHit>();
+  /** 미리보기에 지금 그려진 밑줄 id — 바뀔 때만 들어오는 움직임을 준다 */
+  private previewId: number | null = null;
   private shown = PAGE;
   private byBook = new Map<number, ReadwiseHighlight[]>();
   private timer: number | null = null;
@@ -749,7 +751,9 @@ export class HighlightBrowserModal extends Modal {
     if (this.selected.has(h.id)) card.addClass("is-selected");
 
     const check = card.createSpan({ cls: "a4p-rw-bcard-check" });
-    check.setAttr("aria-label", "여러 개 고르기");
+    check.setAttr("aria-label", "여러 개 고르기 — 고른 순서대로 넣습니다");
+    const order = this.selectionOrder(h.id);
+    if (order) check.setText(String(order));
     check.addEventListener("click", (e) => {
       e.stopPropagation();
       this.toggleSelect(hit);
@@ -794,6 +798,24 @@ export class HighlightBrowserModal extends Modal {
     card.addEventListener("dblclick", () => this.insertHits([hit]));
   }
 
+  /** 고른 순서(1부터) — 안 골랐으면 0. 넣을 때도 이 순서다 */
+  private selectionOrder(id: number): number {
+    if (!this.selected.has(id)) return 0;
+    return Array.from(this.selected.keys()).indexOf(id) + 1;
+  }
+
+  /** 고르기 칸의 순서 숫자를 지금 고른 것에 맞춘다 — 하나를 빼면 뒤 번호가 당겨진다 */
+  private refreshSelectionMarks() {
+    const order = new Map<string, number>();
+    let n = 0;
+    for (const id of this.selected.keys()) order.set(String(id), ++n);
+    this.listEl.querySelectorAll<HTMLElement>(".a4p-rw-bcard").forEach((card) => {
+      const at = order.get(card.dataset.id ?? "");
+      card.toggleClass("is-selected", at !== undefined);
+      card.querySelector<HTMLElement>(".a4p-rw-bcard-check")?.setText(at ? String(at) : "");
+    });
+  }
+
   private setCurrent(hit: SearchHit, scroll: boolean) {
     this.current = hit;
     this.listEl.querySelectorAll(".a4p-rw-bcard").forEach((el) => {
@@ -817,9 +839,7 @@ export class HighlightBrowserModal extends Modal {
     const id = hit.highlight.id;
     if (this.selected.has(id)) this.selected.delete(id);
     else this.selected.set(id, hit);
-    this.listEl
-      .querySelector(`.a4p-rw-bcard[data-id="${id}"]`)
-      ?.toggleClass("is-selected", this.selected.has(id));
+    this.refreshSelectionMarks();
     this.renderSelection();
   }
 
@@ -837,7 +857,7 @@ export class HighlightBrowserModal extends Modal {
     const clear = el.createEl("button", { cls: "a4p-rw-b-ghost", text: "고르기 해제" });
     clear.addEventListener("click", () => {
       this.selected.clear();
-      this.listEl.querySelectorAll(".a4p-rw-bcard.is-selected").forEach((c) => c.removeClass("is-selected"));
+      this.refreshSelectionMarks();
       this.renderSelection();
     });
   }
@@ -849,6 +869,16 @@ export class HighlightBrowserModal extends Modal {
     el.empty();
     for (const c of CATEGORY_ORDER) el.removeClass(`is-${c}`);
     const hit = this.current;
+    // 다른 밑줄로 바뀌었을 때만 밀려 들어오는 움직임을 준다 — 검색어를 치는 동안 같은 밑줄을 다시 그릴 때는 가만히
+    const shownId = hit?.highlight.id ?? null;
+    const changed = shownId !== this.previewId;
+    this.previewId = shownId;
+    el.removeClass("is-entering");
+    if (changed && hit) {
+      void el.offsetWidth; // 움직임을 처음부터 다시 틀기
+      el.addClass("is-entering");
+      el.scrollTop = 0;
+    }
     if (!hit) {
       this.renderEmpty(el, "panel-right", "미리보기", "목록에서 밑줄을 고르면 전문·메모·앞뒤 맥락이 여기에 보입니다.");
       return;
@@ -960,8 +990,10 @@ export class HighlightBrowserModal extends Modal {
       for (const sib of siblings.slice(Math.max(0, pos - 2), pos + 3)) {
         const item = ctx.createDiv({ cls: "a4p-rw-b-ctx" });
         if (sib.id === h.id) item.addClass("is-me");
-        item.createSpan({ cls: "a4p-rw-b-ctx-num", text: String(siblings.indexOf(sib) + 1) });
-        item.appendText((sib.text ?? "").replace(/\s+/g, " ").trim());
+        // 줄 수 자르기는 안쪽 상자에서 — 바깥 상자(안쪽 여백 있음)에서 자르면 다음 줄 윗부분이 여백에 비친다
+        const line = item.createDiv({ cls: "a4p-rw-b-ctx-text" });
+        line.createSpan({ cls: "a4p-rw-b-ctx-num", text: String(siblings.indexOf(sib) + 1) });
+        line.appendText((sib.text ?? "").replace(/\s+/g, " ").trim());
         if (sib.id !== h.id) {
           item.addEventListener("click", () => {
             const inList = this.list.find((x) => x.highlight.id === sib.id);

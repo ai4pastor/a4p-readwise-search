@@ -474,7 +474,8 @@ export class ReadwiseSearchView extends ItemView {
 
   private renderSearchCard(hit: SearchHit) {
     if (!this.searchResultsEl) return;
-    const card = this.searchResultsEl.createDiv({ cls: "a4p-rw-card" });
+    // is-<종류> — 왼쪽 막대와 올림 테두리의 종류 색 (styles.css --a4p-rw-cat)
+    const card = this.searchResultsEl.createDiv({ cls: `a4p-rw-card is-${hit.book.category}` });
 
     this.attachDrag(card, () => formatHitCitation(hit, citationOptions(this.plugin.settings)));
     this.addDragHandle(card);
@@ -787,6 +788,7 @@ export class ReadwiseSearchView extends ItemView {
   private renderDailyCard(dh: DailyReviewHighlight) {
     if (!this.dailyResultsEl) return;
     const card = this.dailyResultsEl.createDiv({ cls: "a4p-rw-card" });
+    if (dh.category) card.addClass(`is-${dh.category}`);
 
     this.attachDrag(card, () => formatDailyCitation(dh, citationOptions(this.plugin.settings)));
     this.addDragHandle(card);
