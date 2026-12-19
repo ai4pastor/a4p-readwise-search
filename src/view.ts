@@ -15,6 +15,7 @@ import {
   insertDailyCitation,
   insertDailyCitations,
 } from "./citation";
+import { dragCitation } from "./citation-format";
 import {
   createHighlightNoteFromDaily,
   createHighlightNoteFromHit,
@@ -541,9 +542,9 @@ export class ReadwiseSearchView extends ItemView {
 
     const actions = card.createDiv({ cls: "a4p-rw-actions" });
     const insertBtn = makeIconButton(actions, "quote", "인용 삽입", "a4p-rw-insert");
-    insertBtn.addEventListener("click", () =>
-      insertCitation(this.app, hit, citationOptions(this.plugin.settings)),
-    );
+    insertBtn.addEventListener("click", () => {
+      if (insertCitation(this.app, hit, citationOptions(this.plugin.settings))) showInserted(card, insertBtn);
+    });
 
     const noteBtn = this.makeNoteButton(actions, hit.highlight.id);
     noteBtn.addEventListener("click", () => {
@@ -814,9 +815,9 @@ export class ReadwiseSearchView extends ItemView {
 
     const actions = card.createDiv({ cls: "a4p-rw-actions" });
     const insertBtn = makeIconButton(actions, "quote", "인용 삽입", "a4p-rw-insert");
-    insertBtn.addEventListener("click", () =>
-      insertDailyCitation(this.app, dh, citationOptions(this.plugin.settings)),
-    );
+    insertBtn.addEventListener("click", () => {
+      if (insertDailyCitation(this.app, dh, citationOptions(this.plugin.settings))) showInserted(card, insertBtn);
+    });
 
     const noteBtn = this.makeNoteButton(actions, dh.id);
     noteBtn.addEventListener("click", () => {
@@ -876,8 +877,7 @@ export class ReadwiseSearchView extends ItemView {
     card.draggable = true;
     card.addEventListener("dragstart", (e) => {
       if (!e.dataTransfer) return;
-      const md = getMarkdown();
-      e.dataTransfer.setData("text/plain", md);
+      e.dataTransfer.setData("text/plain", dragCitation(getMarkdown()));
       e.dataTransfer.effectAllowed = "copy";
       card.addClass("is-dragging");
     });
@@ -891,6 +891,33 @@ export class ReadwiseSearchView extends ItemView {
     setIcon(handle, "grip-vertical");
     handle.setAttr("aria-label", "드래그하여 노트에 삽입");
   }
+}
+
+const insertedTimers = new WeakMap<HTMLElement, number>();
+
+/** 「인용 삽입」을 누른 뒤의 반응 — 단추가 잠깐 「넣었습니다」로 바뀌고 카드 테두리가 한 번 깜빡인다 */
+function showInserted(card: HTMLElement, btn: HTMLButtonElement) {
+  const icon = btn.querySelector<HTMLElement>(".a4p-rw-btn-icon");
+  const label = btn.querySelector<HTMLElement>(".a4p-rw-btn-label");
+  if (!icon || !label) return;
+  const paint = (done: boolean) => {
+    icon.empty();
+    setIcon(icon, done ? "check" : "quote");
+    label.setText(done ? "넣었습니다" : "인용 삽입");
+    btn.toggleClass("is-done", done);
+  };
+  window.clearTimeout(insertedTimers.get(btn));
+  paint(true);
+  card.removeClass("is-flash");
+  void card.offsetWidth; // 이어서 또 눌러도 깜빡임을 처음부터
+  card.addClass("is-flash");
+  insertedTimers.set(
+    btn,
+    window.setTimeout(() => {
+      paint(false);
+      card.removeClass("is-flash");
+    }, 1300),
+  );
 }
 
 function truncate(s: string, n: number): string {

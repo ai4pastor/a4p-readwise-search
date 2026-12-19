@@ -122,6 +122,17 @@ export function isBlockCitation(text: string): boolean {
   return text.trimEnd().includes("\n") || /^\s*>/.test(text);
 }
 
+/**
+ * 카드를 끌어다 놓을 때 넘기는 글. 어디에 놓일지는 끌기 시작할 때 알 수 없으므로
+ * 블록 인용(콜아웃 등)은 앞뒤 줄바꿈으로 스스로 완결한다 —
+ * 앞 줄바꿈 = 문장 가운데에 놓여도 제 줄에서 시작, 뒤 빈 줄 = 뒤따르는 글이 콜아웃에 이어 붙지 않음.
+ * 문장 안 형식(짧게·각주)은 그대로 둔다.
+ */
+export function dragCitation(text: string): string {
+  if (!isBlockCitation(text)) return text;
+  return `\n${text.endsWith("\n") ? text : `${text}\n`}\n`;
+}
+
 /** 여러 인용을 한 번에 넣을 때 — 블록은 빈 줄 하나, 문장 안 형식은 문단으로 나눈다 */
 export function joinCitations(parts: string[]): string {
   if (parts.length === 0) return "";

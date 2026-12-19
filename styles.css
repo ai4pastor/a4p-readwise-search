@@ -636,6 +636,24 @@
   cursor: pointer;
 }
 
+/* 인용을 넣은 직후 — 카드 테두리가 굵게 들어왔다가 제 모습으로 돌아간다 (to를 비워 두어 펼친 카드의 두 겹 테두리로도 자연히 돌아감) */
+@keyframes a4p-rw-flash {
+  from {
+    border-color: var(--a4p-rw-cat, var(--interactive-accent));
+    box-shadow: inset 0 0 0 3px var(--a4p-rw-cat, var(--interactive-accent));
+  }
+}
+
+.a4p-rw-card.is-flash {
+  animation: a4p-rw-flash 0.9s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a4p-rw-card.is-flash {
+    animation: none;
+  }
+}
+
 .a4p-rw-panel .a4p-rw-more {
   align-self: flex-start;
   display: inline-flex;

@@ -101,6 +101,31 @@ function insertAtCursor(app: App, text: string): boolean {
     new Notice("인용을 삽입할 마크다운 노트를 먼저 열어주세요.");
     return false;
   }
-  replaceWithCitation(view.editor, text, view.editor.getCursor());
+  const editor = view.editor;
+  const kept = moveCursorAfterSelection(editor);
+  const at = editor.getCursor();
+  // 선택한 글 바로 뒤에 문장 안 인용(짧게)을 붙일 때는 한 칸 띄운다 — 각주(^[…])는 붙여 쓴다
+  const prev = at.ch > 0 ? editor.getLine(at.line).charAt(at.ch - 1) : "";
+  const lead = kept && !isBlockCitation(text) && !text.startsWith("^[") && prev !== "" && !/\s/.test(prev) ? " " : "";
+  replaceWithCitation(editor, lead + text, at);
+  if (kept) new Notice("선택한 글 뒤에 인용을 넣었습니다 (선택한 글은 그대로).");
+  return true;
+}
+
+/**
+ * 노트에 글을 선택해 둔 채 인용을 넣을 때 — 선택을 어느 쪽으로 끌었든 늘 선택한 글 **뒤**에 넣는다
+ * (전에는 선택의 머리 쪽이라, 거꾸로 끌어 선택하면 그 글 앞에 들어갔다).
+ * 선택이 있으면 그 끝(줄바꿈까지 선택했으면 앞 줄 끝)으로 커서를 옮기고 true.
+ */
+function moveCursorAfterSelection(editor: Editor): boolean {
+  if (!editor.somethingSelected()) return false;
+  const from = editor.getCursor("from");
+  const to = editor.getCursor("to");
+  if (to.ch === 0 && to.line > from.line) {
+    const line = to.line - 1;
+    editor.setCursor({ line, ch: editor.getLine(line).length });
+  } else {
+    editor.setCursor(to);
+  }
   return true;
 }
