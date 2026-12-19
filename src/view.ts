@@ -71,6 +71,8 @@ export class ReadwiseSearchView extends ItemView {
   private tagsExpanded = false;
   /** 태그 섹션 펼침 여부 — 기본 접힘(공간 확보, 2026-09-20 사용자 요청). 세션 상태, 설정에 저장 안 함 */
   private tagsOpen = false;
+  /** 「더 보기」로 펼쳐 둔 긴 밑줄 — 다시 검색해 카드를 새로 그려도 펼친 채로 남는다 (뷰 세션 상태) */
+  private expanded = new Set<number>();
   private sortMode: SortMode;
 
   // Daily tab state
@@ -515,10 +517,7 @@ export class ReadwiseSearchView extends ItemView {
       );
     }
 
-    const body = card.createDiv({ cls: "a4p-rw-body" });
-    const text = hit.highlight.text ?? "";
-    const truncated = text.length > SNIPPET_MAX ? text.slice(0, SNIPPET_MAX) + "…" : text;
-    renderTextWithMarks(body, truncated, terms);
+    this.renderCardBody(card, hit.highlight.id, hit.highlight.text ?? "", terms);
 
     const note = (hit.highlight.note ?? "").trim();
     if (note) {
@@ -808,9 +807,7 @@ export class ReadwiseSearchView extends ItemView {
       );
     }
 
-    const body = card.createDiv({ cls: "a4p-rw-body" });
-    const text = dh.text ?? "";
-    body.setText(text.length > SNIPPET_MAX ? text.slice(0, SNIPPET_MAX) + "…" : text);
+    this.renderCardBody(card, dh.id, dh.text ?? "", []);
 
     const note = (dh.note ?? "").trim();
     if (note) card.createDiv({ cls: "a4p-rw-note" }).setText(note);
@@ -835,6 +832,44 @@ export class ReadwiseSearchView extends ItemView {
       link.setAttr("target", "_blank");
       link.setAttr("rel", "noopener");
     }
+  }
+
+  /**
+   * 카드 본문. 긴 밑줄은 SNIPPET_MAX자에서 자르고, 본문이나 「더 보기」를 누르면 그 자리에서 전문을 펼친다.
+   * 펼친 카드는 두 겹 테두리(is-open) — 큰 검색 창의 「지금 보는 카드」와 같은 표시.
+   */
+  private renderCardBody(card: HTMLDivElement, id: number, raw: string, terms: string[]) {
+    // 빈 줄이 여러 개 이어진 밑줄(전자책에서 옴)은 하나로 — 펼쳤을 때 구멍이 뚫려 보이지 않게
+    const text = raw.replace(/\n{3,}/g, "\n\n");
+    const body = card.createDiv({ cls: "a4p-rw-body" });
+    if (text.length <= SNIPPET_MAX) {
+      renderTextWithMarks(body, text, terms);
+      return;
+    }
+    body.addClass("is-clip");
+    const more = card.createEl("button", { cls: "a4p-rw-more" });
+    const icon = more.createSpan({ cls: "a4p-rw-btn-icon" });
+    const label = more.createSpan();
+    const draw = () => {
+      const open = this.expanded.has(id);
+      body.empty();
+      renderTextWithMarks(body, open ? text : text.slice(0, SNIPPET_MAX) + "…", terms);
+      card.toggleClass("is-open", open);
+      icon.empty();
+      setIcon(icon, open ? "chevron-up" : "chevron-down");
+      label.setText(open ? "접기" : "더 보기");
+      more.setAttr("aria-expanded", String(open));
+    };
+    const toggle = () => {
+      if (this.expanded.has(id)) this.expanded.delete(id);
+      else this.expanded.add(id);
+      draw();
+      // 긴 카드를 접으면 카드 머리가 화면 밖에 남을 수 있다 — 접은 카드가 보이게
+      if (!this.expanded.has(id)) card.scrollIntoView({ block: "nearest" });
+    };
+    body.addEventListener("click", toggle);
+    more.addEventListener("click", toggle);
+    draw();
   }
 
   private attachDrag(card: HTMLDivElement, getMarkdown: () => string) {
