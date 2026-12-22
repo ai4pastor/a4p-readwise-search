@@ -1,4 +1,13 @@
-import { Editor, EditorPosition, Modal, Notice, Platform, setIcon } from "obsidian";
+import {
+  Component,
+  Editor,
+  EditorPosition,
+  MarkdownRenderer,
+  Modal,
+  Notice,
+  Platform,
+  setIcon,
+} from "obsidian";
 import {
   citationOptions,
   formatHitCitation,
@@ -133,6 +142,10 @@ export class HighlightBrowserModal extends Modal {
   private selected = new Map<number, SearchHit>();
   /** 미리보기에 지금 그려진 밑줄 id — 바뀔 때만 들어오는 움직임을 준다 */
   private previewId: number | null = null;
+  /** 「넣을 모양」을 마크다운 기호 그대로 볼지 (기본은 노트에 들어갈 모습으로 그림 — 창 세션 상태) */
+  private showRaw = false;
+  /** 그려 둔 「넣을 모양」 — 같은 인용을 다시 그릴 때(검색어를 치는 중) 그대로 다시 붙여 깜빡이지 않게 */
+  private citationView: { key: string; el: HTMLElement; renderer: Component | null } | null = null;
   private shown = PAGE;
   private byBook = new Map<number, ReadwiseHighlight[]>();
   private timer: number | null = null;
@@ -189,6 +202,8 @@ export class HighlightBrowserModal extends Modal {
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.rememberQuery();
     this.resizeObserver?.disconnect();
+    this.citationView?.renderer?.unload();
+    this.citationView = null;
     this.contentEl.empty();
   }
 
@@ -962,14 +977,30 @@ export class HighlightBrowserModal extends Modal {
       link.setAttr("aria-label", spot?.hint ?? "Readwise에서 이 하이라이트 열기");
     }
 
+    // 넣을 모양 — 노트에 들어갈 모습 그대로 그린다. 「기호 보기」로 마크다운 원문
     const outSec = el.createDiv({ cls: "a4p-rw-b-pv-sec" });
-    outSec.createDiv({ cls: "a4p-rw-b-pv-label", text: "넣을 모양" });
-    const out = outSec.createEl("pre", { cls: "a4p-rw-b-pv-out" });
-    out.setText(formatHitCitation(hit, citationOptions(this.plugin.settings)));
+    const outLabel = outSec.createDiv({ cls: "a4p-rw-b-pv-label" });
+    outLabel.createSpan({ text: "넣을 모양" });
+    const rawBtn = outLabel.createEl("button", { cls: "a4p-rw-b-reset a4p-rw-b-raw-toggle" });
+    const out = outSec.createDiv({ cls: "a4p-rw-b-pv-out" });
+    const renderOut = () => {
+      rawBtn.setText(this.showRaw ? "모양 보기" : "기호 보기");
+      rawBtn.setAttr(
+        "aria-label",
+        this.showRaw ? "노트에 들어갈 모습으로 보기" : "마크다운 기호 그대로 보기",
+      );
+      this.renderCitationPreview(out, formatHitCitation(hit, citationOptions(this.plugin.settings)));
+    };
+    rawBtn.addEventListener("click", () => {
+      this.showRaw = !this.showRaw;
+      renderOut();
+      this.focusInput();
+    });
+    renderOut();
     fmt.addEventListener("change", async () => {
       this.plugin.settings.citationFormat = fmt.value as CitationFormat;
       await this.plugin.persist();
-      out.setText(formatHitCitation(hit, citationOptions(this.plugin.settings)));
+      renderOut();
     });
 
     // Reader로 읽은 글·영상에 들어와 있는 요약 — 이 밑줄이 어떤 글에서 나왔는지 떠올리게 (v0.4.1)
@@ -1002,6 +1033,34 @@ export class HighlightBrowserModal extends Modal {
         }
       }
     }
+  }
+
+  /**
+   * 인용을 노트에 들어갈 모습 그대로 그린다 (showRaw면 마크다운 기호 그대로).
+   * 미리보기는 검색어를 칠 때마다 다시 그려지므로, 같은 인용이면 그려 둔 것을 그대로 다시 붙인다(깜빡임 방지).
+   */
+  private renderCitationPreview(out: HTMLElement, markdown: string) {
+    out.empty();
+    out.toggleClass("is-raw", this.showRaw);
+    const key = `${this.showRaw ? "raw" : "view"}\n${markdown}`;
+    if (this.citationView?.key === key) {
+      out.appendChild(this.citationView.el);
+      return;
+    }
+    this.citationView?.renderer?.unload();
+    if (this.showRaw) {
+      this.citationView = { key, el: out.createEl("pre", { text: markdown }), renderer: null };
+      return;
+    }
+    const renderer = new Component();
+    renderer.load();
+    const box = out.createDiv({ cls: "markdown-rendered a4p-rw-b-rendered" });
+    this.citationView = { key, el: box, renderer };
+    void MarkdownRenderer.render(this.app, markdown, box, "", renderer).catch(() => {
+      // 그리지 못하면 기호 그대로라도 보인다
+      box.empty();
+      box.createEl("pre", { text: markdown });
+    });
   }
 
   // ───────── 동작 ─────────

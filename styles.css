@@ -1590,10 +1590,16 @@
   font-size: 12px;
 }
 
+/* 넣을 모양 — 노트에 들어갈 모습으로 그린다(MarkdownRenderer). 「기호 보기」면 마크다운 원문(is-raw) */
 .a4p-rw-b-pv-out {
-  max-height: 180px;
-  margin: 0;
+  max-height: 260px;
   overflow: auto;
+  border-radius: 8px;
+  user-select: text;
+}
+
+.a4p-rw-b-pv-out.is-raw pre {
+  margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 8px;
@@ -1603,7 +1609,61 @@
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  user-select: text;
+}
+
+.a4p-rw-b-rendered {
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.a4p-rw-b-rendered > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.a4p-rw-b-rendered > * + * {
+  margin-top: 6px;
+}
+
+/* 콜아웃은 제 상자가 있다. 짧은 인용·각주 같은 줄글에는 상자를 깔아 준다 */
+.a4p-rw-b-rendered > p,
+.a4p-rw-b-rendered > section,
+.a4p-rw-b-rendered > blockquote,
+.a4p-rw-b-rendered > pre {
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-primary-alt);
+}
+
+.a4p-rw-b-rendered pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 각주 형식 — 아래 각주 칸의 가로줄과 큰 여백을 걷어 낸다 */
+.a4p-rw-b-rendered .footnotes hr {
+  display: none;
+}
+
+.a4p-rw-b-rendered .footnotes ol {
+  margin: 0;
+  padding-inline-start: 1.5em;
+}
+
+.a4p-rw-b-rendered .footnotes li p {
+  margin: 0;
+}
+
+.a4p-rw-b-rendered > section.footnotes {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.a4p-rw-browser .a4p-rw-b-raw-toggle {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
 }
 
 /* 글 요약 (Readwise summary) — 길면 그 안에서만 굴린다 */
