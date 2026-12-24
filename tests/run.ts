@@ -1,6 +1,15 @@
 // 회귀 시험 — obsidian에 기대지 않는 모듈(검색·검색 문법·자판 복원·인용 형식·넣을 자리)을 노드에서 돌린다.
 // 실행: npm test  (esbuild로 묶어 node로 실행 — 추가 의존성 없음)
-import { dragCitation, formatCitation, isBlockCitation, joinCitations, locationLabel, renderTemplate } from "../src/citation-format";
+import {
+  blockLeadBreaks,
+  dragCitation,
+  formatCitation,
+  isBlockCitation,
+  joinCitations,
+  locationLabel,
+  noteLines,
+  renderTemplate,
+} from "../src/citation-format";
 import type { CitationSource } from "../src/citation-format";
 import { frontmatterEndLine, pickInsertPlace } from "../src/insert-place";
 import { qwertyToHangul } from "../src/korean";
@@ -133,6 +142,19 @@ eq("여러 개 — 블록 사이에 빈 줄 하나", joinCitations(["> a\n", "> 
 eq("여러 개 — 문장 안 형식은 문단으로", joinCitations(["“가” (나)", "“다” (라)"]), "“가” (나)\n\n“다” (라)\n");
 eq("끌기 — 블록은 앞뒤 줄바꿈", dragCitation("> a\n"), "\n> a\n\n");
 eq("끌기 — 문장 안 형식은 그대로", dragCitation("“가” (나)"), "“가” (나)");
+
+// 메모의 빈 줄·줄 끝 공백 — 기울임이 깨지지 않게
+eq(
+  "콜아웃 — 메모의 빈 줄은 빈 인용 줄, 줄 끝 공백은 뗌",
+  formatCitation({ ...src, text: "본문", note: "요점1 \n\n요점2", link: "" }, { format: "callout", template: "" }),
+  "> [!quote] 기도의 능력 — 김기도\n> 본문\n> \n> _요점1_\n>\n> _요점2_\n",
+);
+eq("메모 줄 나누기", noteLines("가 \n\n 나"), ["가", "", "나"]);
+// 블록 인용 앞 줄바꿈 — 줄 가운데면 1, 바로 앞이 인용 줄이면 빈 줄을 하나 더
+eq("블록 — 빈 줄 맨 앞, 윗줄은 글", blockLeadBreaks(0, "", "앞 문단"), 0);
+eq("블록 — 줄 가운데", blockLeadBreaks(5, "앞 문단 ", "위"), 1);
+eq("블록 — 윗줄이 콜아웃 끝(연달아 넣기)", blockLeadBreaks(0, "", "> [Readwise](https://readwise.io/open/1)"), 1);
+eq("블록 — 인용 줄 끝에서", blockLeadBreaks(8, "> 인용 글", ""), 2);
 
 // ───────── 넣을 자리 ─────────
 const doc = (text: string) => {

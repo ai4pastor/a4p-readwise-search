@@ -1,3 +1,4 @@
+import { noteLines } from "./citation-format";
 import { App, MarkdownView, Notice, normalizePath, TFile, TFolder, WorkspaceLeaf } from "obsidian";
 import { HighlightNoteIndex, parseHighlightId } from "./note-index";
 import { SearchHit } from "./search";
@@ -180,7 +181,7 @@ function buildContent(n: NormalizedHighlight): string {
   for (const line of n.text.trim().split("\n")) body.push(`> ${line}`);
   if (n.note.trim()) {
     body.push(`> `);
-    for (const line of n.note.trim().split("\n")) body.push(`> _${line}_`);
+    for (const line of noteLines(n.note.trim())) body.push(line ? `> _${line}_` : ">");
   }
   if (n.readwiseUrl || n.sourceUrl) {
     body.push("");
@@ -197,7 +198,9 @@ function buildContent(n: NormalizedHighlight): string {
 }
 
 function yamlString(s: string): string {
-  if (/[:#\-?&*,\[\]{}|>!%@`'"\n]/.test(s) || /^\s|\s$/.test(s)) {
+  // 숫자·참거짓처럼 읽히는 제목(「1984」·「true」)은 따옴표로 감싸 글자로 남긴다
+  const looksTyped = /^(?:[-+]?(?:\d[\d_]*\.?\d*|\.\d+)(?:e[-+]?\d+)?|0x[\da-f]+|true|false|null|yes|no|on|off|~|)$/i.test(s);
+  if (looksTyped || /[:#\-?&*,\[\]{}|>!%@`'"\n]/.test(s) || /^\s|\s$/.test(s)) {
     return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   }
   return s;

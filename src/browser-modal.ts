@@ -272,6 +272,18 @@ export class HighlightBrowserModal extends Modal {
     this.inputEl.setSelectionRange(end, end);
   }
 
+  /**
+   * 검색칸에 친 글자가 아직 반영되지 않았으면(입력 뒤 잠깐 기다리는 중) 지금 반영한다.
+   * 넣기·고르기 키를 누르기 전에 부른다 — 안 그러면 치자마자 Enter를 눌렀을 때 이전 검색어의 밑줄이 들어간다.
+   */
+  private flushQuery() {
+    if (this.timer === null) return;
+    window.clearTimeout(this.timer);
+    this.timer = null;
+    this.query = this.inputEl.value;
+    this.refresh();
+  }
+
   private refresh() {
     const outcome = queryAll(this.plugin.cache.books, this.query, this.plugin.visibility());
     this.outcome = outcome;
@@ -292,8 +304,12 @@ export class HighlightBrowserModal extends Modal {
         this.scrollToCurrent = true;
       }
     }
-    if (!this.current || !list.some((h) => h.highlight.id === this.current!.highlight.id)) {
-      this.current = list[0] ?? null;
+    // 같은 id라도 목록의 새 객체로 바꿔 잡는다 — 창 안에서 동기화한 뒤 옛 메모·옛 본문이 인용에 들어가지 않게
+    const currentId = this.current?.highlight.id;
+    this.current = list.find((h) => h.highlight.id === currentId) ?? list[0] ?? null;
+    for (const id of Array.from(this.selected.keys())) {
+      const fresh = outcome.hits.find((h) => h.highlight.id === id);
+      if (fresh) this.selected.set(id, fresh);
     }
     this.renderFacets();
     this.renderSort();
@@ -308,7 +324,8 @@ export class HighlightBrowserModal extends Modal {
     this.renderRecent();
     // 필터 단추 등을 누른 경우에만 검색칸으로 돌아온다. 검색칸에서 타이핑 중이면 건드리지 않는다
     // (커서를 옮기면 한글 조합이 끊긴다)
-    const active = document.activeElement;
+    // 분리 창(팝아웃)에 열렸으면 그 창의 문서를 본다 — 메인 창의 document로는 포커스를 알 수 없다
+    const active = this.modalEl.ownerDocument.activeElement;
     if (active !== this.inputEl && active !== this.bookInputEl) this.focusInput();
   }
 
@@ -1184,10 +1201,11 @@ export class HighlightBrowserModal extends Modal {
   private registerKeys() {
     // 책 찾기 칸·형식 선택 같은 다른 입력칸에서는 키를 그 칸에 맡긴다
     const typingElsewhere = () => {
-      const a = document.activeElement;
+      const a = this.modalEl.ownerDocument.activeElement;
+      const tag = a?.tagName;
       return (
-        a instanceof HTMLSelectElement ||
-        a instanceof HTMLTextAreaElement ||
+        tag === "SELECT" ||
+        tag === "TEXTAREA" ||
         (a instanceof HTMLInputElement && a !== this.inputEl)
       );
     };
@@ -1195,8 +1213,8 @@ export class HighlightBrowserModal extends Modal {
     const detached = () => !this.modalEl.isConnected;
     // 단추·링크에 포커스가 있을 때 Enter는 그 단추를 누르는 것으로 둔다
     const onControl = () => {
-      const a = document.activeElement;
-      return a instanceof HTMLButtonElement || a instanceof HTMLAnchorElement;
+      const tag = this.modalEl.ownerDocument.activeElement?.tagName;
+      return tag === "BUTTON" || tag === "A";
     };
     this.scope.register([], "ArrowDown", () => {
       if (detached() || typingElsewhere()) return true;
@@ -1210,21 +1228,25 @@ export class HighlightBrowserModal extends Modal {
     });
     this.scope.register([], "Enter", (evt) => {
       if (detached() || typingElsewhere() || onControl() || evt.isComposing) return true;
+      this.flushQuery();
       if (this.current) this.insertHits([this.current]);
       return false;
     });
     this.scope.register(["Shift"], "Enter", (evt) => {
       if (detached() || typingElsewhere() || onControl() || evt.isComposing) return true;
+      this.flushQuery();
       if (this.current) this.openMemo(this.current);
       return false;
     });
     this.scope.register(["Alt"], "Enter", () => {
       if (detached()) return true;
+      this.flushQuery();
       if (this.current) this.toggleSelect(this.current);
       return false;
     });
     this.scope.register(["Mod"], "Enter", () => {
       if (detached()) return true;
+      this.flushQuery();
       const hits = this.selected.size ? Array.from(this.selected.values()) : this.current ? [this.current] : [];
       this.insertHits(hits);
       return false;

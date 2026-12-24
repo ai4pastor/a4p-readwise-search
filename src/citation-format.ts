@@ -123,6 +123,16 @@ export function isBlockCitation(text: string): boolean {
 }
 
 /**
+ * 블록 인용을 넣을 때 앞에 둘 줄바꿈 수 (ch = 넣을 자리의 칸, before = 그 줄에서 자리 앞의 글, above = 윗줄).
+ * 줄 가운데면 새 줄에서 시작(1). 바로 앞이 인용(`>`) 줄이면 빈 줄을 하나 더 둔다 —
+ * 안 두면 콜아웃을 연달아 넣을 때 둘째 머리줄(`> [!quote] …`)이 첫 콜아웃 안의 글자로 합쳐진다.
+ */
+export function blockLeadBreaks(ch: number, before: string, above: string): number {
+  const prev = ch > 0 ? before : above;
+  return (ch > 0 ? 1 : 0) + (/^\s*>/.test(prev) ? 1 : 0);
+}
+
+/**
  * 카드를 끌어다 놓을 때 넘기는 글. 어디에 놓일지는 끌기 시작할 때 알 수 없으므로
  * 블록 인용(콜아웃 등)은 앞뒤 줄바꿈으로 스스로 완결한다 —
  * 앞 줄바꿈 = 문장 가운데에 놓여도 제 줄에서 시작, 뒤 빈 줄 = 뒤따르는 글이 콜아웃에 이어 붙지 않음.
@@ -154,13 +164,18 @@ function formatCallout(src: CitationSource): string {
   for (const t of text.split("\n")) lines.push(`> ${t}`);
   if (note) {
     lines.push(`> `);
-    for (const n of note.split("\n")) lines.push(`> _${n}_`);
+    for (const n of noteLines(note)) lines.push(n ? `> _${n}_` : ">");
   }
   if (url) {
     lines.push(`> `);
     lines.push(`> [Readwise](${url})`);
   }
   return lines.join("\n") + "\n";
+}
+
+/** Readwise 메모를 기울임 줄로 쓸 때 — 줄 끝 공백은 떼고(안 떼면 `_메모 _`가 기울임이 안 된다) 빈 줄은 빈 인용 줄로 */
+export function noteLines(note: string): string[] {
+  return note.split("\n").map((n) => n.trim());
 }
 
 function formatInline(src: CitationSource): string {

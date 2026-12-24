@@ -1,5 +1,6 @@
 import { App, Editor, EditorPosition, MarkdownView, Notice, Plugin } from "obsidian";
 import {
+  blockLeadBreaks,
   CitationOptions,
   formatCitation,
   isBlockCitation,
@@ -71,14 +72,21 @@ export function replaceWithCitation(
   text: string,
   from: EditorPosition,
   to: EditorPosition = from,
-): void {
+): number {
   let insert = text;
+  let lead = 0;
   if (isBlockCitation(text)) {
-    if (from.ch > 0) insert = `\n${insert}`;
+    lead = blockLeadBreaks(
+      from.ch,
+      editor.getLine(from.line).slice(0, from.ch),
+      from.line > 0 ? editor.getLine(from.line - 1) : "",
+    );
+    insert = "\n".repeat(lead) + insert;
     if (editor.getLine(to.line).slice(to.ch).trim() !== "") insert = `${insert}\n`;
   }
   editor.replaceRange(insert, from, to);
   editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + insert.length));
+  return lead;
 }
 
 /** 인용을 넣을 편집 화면 — 마지막으로 쓰던 노트, 없으면 지금 노트, 그것도 없으면 열려 있는 아무 마크다운 노트 */
@@ -109,15 +117,21 @@ export function currentInsertPlace(editor: Editor, moved: boolean): InsertPlace 
  */
 export function insertAtPlace(editor: Editor, text: string, place: InsertPlace): number {
   if (isBlockCitation(text)) {
-    replaceWithCitation(editor, text, place.pos);
-    return place.pos.line + 1 + (place.pos.ch > 0 ? 1 : 0);
+    const lead = replaceWithCitation(editor, text, place.pos);
+    return place.pos.line + 1 + lead;
   }
   const lead = place.atEnd || !text.startsWith("^[") ? place.prefix : "";
   // 문장 가운데에 넣을 때 뒤 글이 인용에 달라붙지 않게 한 칸 띄운다(문장부호·닫는 괄호 앞은 그대로)
   const next = editor.getLine(place.pos.line).charAt(place.pos.ch);
   const trail = next !== "" && !/[\s.,!?…:;)\]}」』”’"']/.test(next) ? " " : "";
-  replaceWithCitation(editor, lead + text + trail, place.pos);
-  return place.lineNo;
+  // 앞에 새 줄(prefix)이 붙은 문장 안 인용을 replaceWithCitation에 넘기면 블록으로 보아 줄을 한 번 더 띄운다 — 직접 넣는다
+  // 콜아웃 바로 다음 줄 맨 앞이면 빈 줄을 하나 둔다 — 안 두면 이 글이 위 콜아웃에 이어 붙는다
+  const afterQuote =
+    place.pos.ch === 0 && place.pos.line > 0 && /^\s*>/.test(editor.getLine(place.pos.line - 1));
+  const insert = (afterQuote ? "\n" : "") + lead + text + trail;
+  editor.replaceRange(insert, place.pos);
+  editor.setCursor(editor.offsetToPos(editor.posToOffset(place.pos) + insert.length));
+  return place.lineNo + (afterQuote ? 1 : 0);
 }
 
 /**

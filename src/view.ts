@@ -781,7 +781,8 @@ export class ReadwiseSearchView extends ItemView {
         `${this.dailyReview.highlights.length}개 항목${this.dailyReview.review_completed ? " · 오늘 복습 완료됨" : ""}`,
       );
       this.renderDailyHighlights(this.dailyReview.highlights);
-    } else if (!this.dailyFetched) {
+    } else if (!this.dailyLoading) {
+      // 받아 둔 것이 없으면(처음이거나 지난번에 실패) 다시 받는다 — 오류 뒤 돌아왔을 때 빈 화면으로 남지 않게
       void this.fetchDaily();
     }
   }

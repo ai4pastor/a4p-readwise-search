@@ -54,6 +54,7 @@ export class InsertConfirmBar {
   private timer: number | null = null;
   private gone = false;
   private leafRef: EventRef;
+  private win: Window = window;
 
   constructor(opts: InsertConfirmOptions) {
     this.opts = opts;
@@ -66,7 +67,8 @@ export class InsertConfirmBar {
     this.el = body.createDiv({ cls: "a4p-rw-insert-bar" });
     // 다른 탭으로 넘어가 넣을 노트가 안 보이면 띠를 거둔다(넣지 않음)
     this.leafRef = view.app.workspace.on("active-leaf-change", () => {
-      if (view.contentEl.offsetParent === null) this.dismiss();
+      // 탭을 바꿨거나 닫아 넣을 노트가 화면에 없으면 띠를 거둔다
+      if (!view.contentEl.isConnected || view.contentEl.offsetParent === null) this.dismiss();
     });
     this.el.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -82,11 +84,12 @@ export class InsertConfirmBar {
     view.contentEl.addEventListener("mouseup", this.onCursorMove);
     view.contentEl.addEventListener("keyup", this.onCursorMove);
     this.cm?.scrollDOM.addEventListener("scroll", this.reposition, { passive: true });
-    window.addEventListener("resize", this.reposition);
-    view.register(() => this.dismiss());
+    // 노트가 분리 창에 있으면 그 창의 크기 변화를 따라간다
+    this.win = view.containerEl.ownerDocument.defaultView ?? window;
+    this.win.addEventListener("resize", this.reposition);
     this.renderAsk();
     // 자리로 화면을 옮긴 직후라 좌표는 다음 그리기 때 잡는다
-    window.requestAnimationFrame(() => {
+    this.win.requestAnimationFrame(() => {
       this.reposition();
       this.el.querySelector<HTMLButtonElement>("button.mod-cta")?.focus({ preventScroll: true });
     });
@@ -100,7 +103,7 @@ export class InsertConfirmBar {
     view.contentEl.removeEventListener("mouseup", this.onCursorMove);
     view.contentEl.removeEventListener("keyup", this.onCursorMove);
     this.cm?.scrollDOM.removeEventListener("scroll", this.reposition);
-    window.removeEventListener("resize", this.reposition);
+    this.win.removeEventListener("resize", this.reposition);
     view.app.workspace.offref(this.leafRef);
     this.el.remove();
     this.markEl.remove();

@@ -4,6 +4,7 @@ import {
   ReadwiseApiError,
   ReadwiseAuthError,
   ReadwiseClient,
+  ReadwiseRateLimitError,
   TOKEN_HELP,
 } from "./api";
 import type ReadwiseSearchPlugin from "./main";
@@ -65,8 +66,12 @@ export class SyncService {
 
     this.running = true;
     const client = new ReadwiseClient(token);
-    const updatedAfter = full ? null : this.plugin.settings.lastSyncAt;
+    // 증분은 지난 기준 시각보다 5분 앞에서부터 받는다 — 기기 시계가 서버보다 빠른 만큼의 구간을 놓치지 않게.
+    // 병합이 id 단위라 겹쳐 받아도 해가 없다.
+    const updatedAfter = full ? null : overlapBefore(this.plugin.settings.lastSyncAt);
     const progressNotice = quiet ? null : new Notice("Readwise 동기화 시작...", 0);
+    // 기준 시각은 「받기 시작한 때」로 남긴다 — 끝난 시각을 쓰면 받는 동안 그은 밑줄을 다시는 받지 못한다
+    const startedAt = new Date().toISOString();
 
     try {
       const fetched = await client.exportAll(updatedAfter, (info) => {
@@ -85,7 +90,7 @@ export class SyncService {
 
       const highlightCount = countAlive(merged);
 
-      this.plugin.settings.lastSyncAt = new Date().toISOString();
+      this.plugin.settings.lastSyncAt = startedAt;
       this.plugin.settings.bookCount = merged.length;
       this.plugin.settings.highlightCount = highlightCount;
       this.plugin.settings.cacheVersion = CACHE_VERSION;
@@ -172,8 +177,18 @@ export class SyncService {
   private formatError(e: unknown): string {
     if (e instanceof ReadwiseAuthError) return `인증 실패: ${e.message} ${TOKEN_HELP}`;
     if (e instanceof ReadwiseApiError) return e.message;
+    if (e instanceof ReadwiseRateLimitError) {
+      return "요청이 많아 Readwise가 계속 기다리라고 합니다. 몇 분 뒤에 다시 동기화해 주세요.";
+    }
     return `동기화 실패 — ${describeRequestError(e)}`;
   }
+}
+
+/** 기준 시각에서 5분을 뺀 ISO 시각 (읽을 수 없는 값이면 그대로) */
+function overlapBefore(iso: string | null): string | null {
+  if (!iso) return iso;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? iso : new Date(t - 5 * 60_000).toISOString();
 }
 
 function fail(message: string): SyncResult {
