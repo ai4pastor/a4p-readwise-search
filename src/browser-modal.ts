@@ -54,6 +54,8 @@ export interface BrowserOpenOptions {
   /** 사이드 패널의 "크게 보기"에서 넘어온 필터 */
   filters?: ActiveFilters;
   target?: BrowserTarget;
+  /** 사이드 패널의 "크게 보기"에서 넘어온 정렬 */
+  sort?: SortMode;
   /** 넣은 뒤 「검색 창으로 돌아가기」 — 닫기 전의 검색어·필터·보던 밑줄을 그대로 되살린다 */
   restore?: BrowserState;
 }
@@ -187,7 +189,7 @@ export class HighlightBrowserModal extends Modal {
     this.plugin = plugin;
     this.target = opts.target;
     this.query = opts.query ?? "";
-    this.sort = plugin.settings.defaultSort;
+    this.sort = opts.sort ?? plugin.settings.defaultSort;
     opts.filters?.categories?.forEach((c) => this.categories.add(c));
     opts.filters?.bookIds?.forEach((id) => this.bookIds.add(id));
     opts.filters?.tagNames?.forEach((t) => this.tagNames.add(t));
@@ -396,7 +398,12 @@ export class HighlightBrowserModal extends Modal {
     const title = head.createDiv({ cls: "a4p-rw-b-title" });
     setIcon(title.createSpan({ cls: "a4p-rw-b-title-icon" }), "book-open");
     title.createSpan({ text: "Readwise 하이라이트" });
-    const total = this.plugin.cache.books.reduce((n, b) => n + (b.highlights?.length ?? 0), 0);
+    // 목록에 실제로 나올 수 있는 밑줄만 센다 (지운 것·버린 것은 보임 규칙대로 뺀다)
+    const vis = this.plugin.visibility();
+    const total = this.plugin.cache.books.reduce(
+      (n, b) => n + (b.highlights ?? []).filter((h) => isVisibleHighlight(h, vis)).length,
+      0,
+    );
     title.createSpan({ cls: "a4p-rw-b-pill", text: total.toLocaleString() });
     this.renderInsertTarget(head.createSpan({ cls: "a4p-rw-b-hint a4p-rw-b-target" }));
     const syncBtn = head.createEl("button", { cls: "a4p-rw-b-ghost a4p-rw-b-sync" });
@@ -1047,6 +1054,8 @@ export class HighlightBrowserModal extends Modal {
       this.plugin.settings.citationFormat = fmt.value as CitationFormat;
       await this.plugin.persist();
       renderOut();
+      // 형식을 고른 뒤에도 바로 타이핑·↑↓·Enter가 되게 검색칸으로 돌아온다
+      this.focusInput();
     });
 
     // Reader로 읽은 글·영상에 들어와 있는 요약 — 이 밑줄이 어떤 글에서 나왔는지 떠올리게 (v0.4.1)
@@ -1244,7 +1253,10 @@ export class HighlightBrowserModal extends Modal {
   }
 
   private async runSync(btn: HTMLButtonElement) {
-    if (this.plugin.sync.isRunning()) return;
+    if (this.plugin.sync.isRunning()) {
+      new Notice("이미 동기화가 진행 중입니다. 잠시만 기다려 주세요.");
+      return;
+    }
     btn.setAttr("disabled", "true");
     btn.addClass("is-syncing");
     try {

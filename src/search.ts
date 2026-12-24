@@ -241,6 +241,8 @@ export type MatchMode = "all" | "qwerty" | "stem" | "partial";
 
 export interface SearchOutcome {
   hits: SearchHit[];
+  /** 개수 제한으로 자르기 전의 전체 건수 (사이드 패널 상태 줄 — "전체 N건 중 100건") */
+  total: number;
   mode: MatchMode;
   /** 화면에서 강조할 낱말 (소문자) — 칸 지정(책:·태그: 등) 값 포함 */
   terms: string[];
@@ -274,7 +276,7 @@ function runStages(
     mode: MatchMode,
     terms: string[],
     converted: Array<{ from: string; to: string }> = [],
-  ): SearchOutcome => ({ hits, mode, terms: [...terms, ...fieldTerms], query: q, converted });
+  ): SearchOutcome => ({ hits, total: hits.length, mode, terms: [...terms, ...fieldTerms], query: q, converted });
 
   const terms = q.terms;
   const exact = matchAll(books, terms, q, filters, vis);

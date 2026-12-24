@@ -1,10 +1,12 @@
 import { ItemView, Notice, setIcon, WorkspaceLeaf } from "obsidian";
 import {
+  describeRequestError,
   ReadwiseApiError,
   ReadwiseAuthError,
   ReadwiseClient,
   ReadwiseNoReviewError,
   ReadwiseRateLimitError,
+  TOKEN_HELP,
 } from "./api";
 import { BookSuggestModal } from "./book-suggest-modal";
 import {
@@ -189,6 +191,7 @@ export class ReadwiseSearchView extends ItemView {
 
     const clearBtn = inputWrap.createSpan({ cls: "a4p-rw-input-clear" });
     setIcon(clearBtn, "x");
+    clearBtn.setAttr("aria-label", "검색어 지우기");
     clearBtn.addEventListener("click", () => {
       if (!this.inputEl) return;
       this.inputEl.value = "";
@@ -207,10 +210,11 @@ export class ReadwiseSearchView extends ItemView {
     const bigBtn = header.createEl("button", { cls: "a4p-rw-big-btn" });
     setIcon(bigBtn.createSpan({ cls: "a4p-rw-big-btn-icon" }), "maximize-2");
     bigBtn.createSpan({ text: "크게 보기" });
-    bigBtn.setAttr("aria-label", "큰 검색 창에서 보기 — 지금 검색어와 필터가 그대로 넘어갑니다");
+    bigBtn.setAttr("aria-label", "큰 검색 창에서 보기 — 지금 검색어·필터·정렬이 그대로 넘어갑니다");
     bigBtn.addEventListener("click", () =>
       this.plugin.openBrowser({
         query: this.currentQuery,
+        sort: this.sortMode,
         filters: {
           bookIds: new Set(this.filters.bookIds),
           tagNames: new Set(this.filters.tagNames),
@@ -420,25 +424,46 @@ export class ReadwiseSearchView extends ItemView {
     this.markTerms = outcome.terms;
     const filterSummary = this.summarizeFilters();
 
+    // 패널은 100건까지만 보인다 — 잘렸으면 전체 건수와 나머지를 보는 길을 함께 알린다
+    const cut = outcome.total > hits.length;
+    const count = cut
+      ? `전체 ${outcome.total.toLocaleString()}건 중 ${hits.length}건 (나머지는 「크게 보기」)`
+      : `${hits.length}건`;
     let base: string;
-    if (isDefaultView) {
-      base = `${hits.length}건 (상위 100건)`;
-    } else if (hits.length === 0) {
+    if (hits.length === 0) {
       base = "결과 없음";
+    } else if (isDefaultView) {
+      base = count;
     } else if (outcome.mode === "qwerty") {
-      base = `${hits.length}건 · 영문 자판을 한글로 바꿔 찾음 (${outcome.converted.map((c) => `${c.from} → ${c.to}`).join(", ")})`;
+      base = `${count} · 영문 자판을 한글로 바꿔 찾음 (${outcome.converted.map((c) => `${c.from} → ${c.to}`).join(", ")})`;
     } else if (outcome.mode === "stem") {
-      base = `${hits.length}건 · 조사를 뗀 낱말로 찾음`;
+      base = `${count} · 조사를 뗀 낱말로 찾음`;
     } else if (outcome.mode === "partial") {
-      base = `${hits.length}건 · 모든 낱말이 든 결과가 없어 일부만 맞는 결과 (본문에서 맞은 낱말 수 순)`;
+      base = `${count} · 모든 낱말이 든 결과가 없어 일부만 맞는 결과 (본문에서 맞은 낱말 수 순)`;
     } else {
-      base = `${hits.length}건 (상위 100건까지)`;
+      base = count;
     }
     const condition = outcome.query.hasSyntax ? describeQuery(outcome.query) : "";
     this.searchStatusEl.setText(
       [base, condition && `조건: ${condition}`, filterSummary].filter(Boolean).join(" · "),
     );
-    this.renderSearchResults(hits);
+    if (hits.length === 0) this.renderNoResults(filtersActive);
+    else this.renderSearchResults(hits);
+  }
+
+  /** 맞는 밑줄이 없을 때 — 빈 목록 대신 무엇을 해 볼지 알린다 (큰 검색 창과 같은 문구) */
+  private renderNoResults(filtersActive: boolean) {
+    const el = this.searchResultsEl;
+    if (!el) return;
+    this.renderJob++;
+    el.empty();
+    const empty = el.createDiv({ cls: "a4p-rw-empty" });
+    setIcon(empty.createDiv({ cls: "a4p-rw-empty-icon" }), "search-x");
+    empty.createEl("p", { cls: "a4p-rw-empty-title", text: "맞는 밑줄이 없습니다" });
+    empty.createEl("p", {
+      cls: "a4p-rw-empty-sub",
+      text: filtersActive ? "낱말을 줄이거나 필터를 풀어 보세요." : "낱말을 줄이거나 다른 말로 찾아보세요.",
+    });
   }
 
   private summarizeFilters(): string {
@@ -588,7 +613,11 @@ export class ReadwiseSearchView extends ItemView {
   }
 
   private async runSyncFromPanel(btn: HTMLButtonElement) {
-    if (this.plugin.sync.isRunning()) return;
+    if (this.plugin.sync.isRunning()) {
+      // 자동 동기화가 도는 중에 눌렀을 때 — 아무 반응이 없으면 고장으로 보인다
+      new Notice("이미 동기화가 진행 중입니다. 잠시만 기다려 주세요.");
+      return;
+    }
     btn.setAttr("disabled", "true");
     btn.addClass("is-syncing");
     try {
@@ -610,9 +639,16 @@ export class ReadwiseSearchView extends ItemView {
 
   /** 노트 버튼: 인덱스에 노트가 있으면 "노트 열기", 없으면 "노트 생성" */
   private makeNoteButton(parent: HTMLElement, highlightId: number): HTMLButtonElement {
-    const btn = makeIconButton(parent, "file-plus", "노트 생성", ["a4p-rw-btn", "a4p-rw-note-btn"]);
+    // 처음부터 맞는 아이콘·글자로 만든다 (그렸다가 바로 지우고 다시 그리지 않게)
+    const exists = this.plugin.noteIndex.has(highlightId);
+    const btn = makeIconButton(
+      parent,
+      exists ? "file-check" : "file-plus",
+      exists ? "노트 열기" : "노트 생성",
+      ["a4p-rw-btn", "a4p-rw-note-btn"],
+    );
     btn.dataset.highlightId = String(highlightId);
-    applyNoteButtonState(btn, this.plugin.noteIndex.has(highlightId));
+    applyNoteButtonState(btn, exists, false);
     return btn;
   }
 
@@ -668,7 +704,7 @@ export class ReadwiseSearchView extends ItemView {
 
     if (this.dailyReview) {
       this.dailyStatusEl.setText(
-        `${this.dailyReview.highlights.length}개 항목${this.dailyReview.review_completed ? " · 오늘 review 완료됨" : ""}`,
+        `${this.dailyReview.highlights.length}개 항목${this.dailyReview.review_completed ? " · 오늘 복습 완료됨" : ""}`,
       );
       this.renderDailyHighlights(this.dailyReview.highlights);
     } else if (!this.dailyFetched) {
@@ -689,7 +725,7 @@ export class ReadwiseSearchView extends ItemView {
 
     const insertAllBtn = el.createEl("button", {
       cls: "a4p-rw-daily-btn",
-      text: "오늘 review 전체 인용 삽입",
+      text: "오늘 복습 전체 인용 삽입",
     });
     insertAllBtn.addEventListener("click", () => {
       if (!this.dailyReview || this.dailyReview.highlights.length === 0) {
@@ -751,7 +787,7 @@ export class ReadwiseSearchView extends ItemView {
       const review = await client.getDailyReview();
       this.dailyReview = review;
       this.dailyStatusEl.setText(
-        `${review.highlights.length}개 항목${review.review_completed ? " · 오늘 review 완료됨" : ""}`,
+        `${review.highlights.length}개 항목${review.review_completed ? " · 오늘 복습 완료됨" : ""}`,
       );
       this.renderDailyActions();
       this.renderDailyHighlights(review.highlights);
@@ -772,7 +808,7 @@ export class ReadwiseSearchView extends ItemView {
       const client = new ReadwiseClient(this.plugin.getToken());
       const res = await client.completeDailyReview();
       this.dailyReview.review_completed = res.review_completed !== false;
-      this.dailyStatusEl?.setText(`${this.dailyReview.highlights.length}개 항목 · 오늘 review 완료됨`);
+      this.dailyStatusEl?.setText(`${this.dailyReview.highlights.length}개 항목 · 오늘 복습 완료됨`);
       new Notice("Readwise에 오늘 복습 완료를 기록했습니다.");
       this.renderDailyActions();
     } catch (e) {
@@ -787,12 +823,11 @@ export class ReadwiseSearchView extends ItemView {
 
   private formatDailyError(e: unknown): string {
     if (e instanceof ReadwiseNoReviewError) return e.message;
-    if (e instanceof ReadwiseAuthError) return `인증 실패: ${e.message}`;
+    if (e instanceof ReadwiseAuthError) return `인증 실패: ${e.message} ${TOKEN_HELP}`;
     if (e instanceof ReadwiseRateLimitError)
-      return `Rate limit. ${e.retryAfterSec}초 후 다시 시도해주세요.`;
-    if (e instanceof ReadwiseApiError) return `API 오류: ${e.message}`;
-    if (e instanceof Error) return `오류: ${e.message}`;
-    return "알 수 없는 오류";
+      return `요청이 많아 Readwise가 잠시 쉬라고 합니다. ${e.retryAfterSec}초 뒤에 다시 시도해 주세요.`;
+    if (e instanceof ReadwiseApiError) return e.message;
+    return describeRequestError(e);
   }
 
   private renderDailyHighlights(items: DailyReviewHighlight[]) {
@@ -959,13 +994,15 @@ function makeIconButton(
 }
 
 /** 노트 버튼의 아이콘·라벨·스타일을 노트 존재 여부에 맞춘다 */
-function applyNoteButtonState(btn: HTMLButtonElement, exists: boolean) {
-  const iconEl = btn.querySelector<HTMLElement>(".a4p-rw-btn-icon");
-  if (iconEl) {
-    iconEl.empty();
-    setIcon(iconEl, exists ? "file-check" : "file-plus");
+function applyNoteButtonState(btn: HTMLButtonElement, exists: boolean, redraw = true) {
+  if (redraw) {
+    const iconEl = btn.querySelector<HTMLElement>(".a4p-rw-btn-icon");
+    if (iconEl) {
+      iconEl.empty();
+      setIcon(iconEl, exists ? "file-check" : "file-plus");
+    }
+    btn.querySelector<HTMLElement>(".a4p-rw-btn-label")?.setText(exists ? "노트 열기" : "노트 생성");
   }
-  btn.querySelector<HTMLElement>(".a4p-rw-btn-label")?.setText(exists ? "노트 열기" : "노트 생성");
   btn.toggleClass("is-existing", exists);
   btn.setAttr(
     "aria-label",

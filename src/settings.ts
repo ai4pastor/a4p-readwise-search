@@ -8,7 +8,7 @@ import {
   TFile,
   TFolder,
 } from "obsidian";
-import { ReadwiseAuthError, ReadwiseClient } from "./api";
+import { describeRequestError, ReadwiseApiError, ReadwiseAuthError, ReadwiseClient } from "./api";
 import {
   CITATION_FORMAT_LABELS,
   CitationFormat,
@@ -118,7 +118,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
         // 강의 화면 공유 때 토큰이 보이지 않게 가려 둔다 (눈 단추로 잠깐 보기)
         text.inputEl.type = "password";
         text
-          .setPlaceholder(inKeychain ? "토큰을 붙여넣으세요 (이 기기 키체인에 저장)" : "Token...")
+          .setPlaceholder(inKeychain ? "토큰을 붙여넣으세요 (이 기기 키체인에 저장)" : "토큰을 붙여넣으세요")
           .setValue(this.plugin.getToken())
           .onChange(async (value) => {
             await this.plugin.setToken(value);
@@ -154,9 +154,10 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
               await client.verifyToken();
               new Notice("토큰 검증 성공");
             } catch (e) {
-              if (e instanceof ReadwiseAuthError) new Notice(`인증 실패: ${e.message}`);
-              else if (e instanceof Error) new Notice(`검증 실패: ${e.message}`);
-              else new Notice("검증 실패 (알 수 없는 오류)");
+              if (e instanceof ReadwiseAuthError) {
+                new Notice(`인증 실패: ${e.message} readwise.io/access_token에서 토큰을 다시 복사해 붙여 넣어 주세요.`, 8000);
+              } else if (e instanceof ReadwiseApiError) new Notice(e.message, 8000);
+              else new Notice(`검증 실패 — ${describeRequestError(e)}`, 8000);
             }
           }),
       );

@@ -10,6 +10,34 @@ export class ReadwiseRateLimitError extends Error {
   }
 }
 export class ReadwiseApiError extends Error {}
+
+/** 토큰 문제일 때 덧붙이는 「다음 할 일」 */
+export const TOKEN_HELP = "설정 → A4P Readwise Search에서 토큰을 다시 붙여 넣어 주세요 (readwise.io/access_token).";
+
+/** 서버가 오류로 답했을 때 — 화면에는 쉬운 말만, 응답 원문(대개 HTML)은 콘솔에 남긴다 */
+function serverError(what: string, res: RequestUrlResponse): ReadwiseApiError {
+  let body = "";
+  try {
+    body = res.text?.slice(0, 300) ?? "";
+  } catch {
+    body = "";
+  }
+  console.warn(`[A4P Readwise] ${what} 실패 (${res.status})`, body);
+  const hint =
+    res.status >= 500
+      ? "Readwise 서버가 잠시 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요."
+      : "잠시 뒤 다시 시도해 주세요. 계속되면 Readwise 웹에 로그인되는지 확인해 주세요.";
+  return new ReadwiseApiError(`${what}에 실패했습니다 (오류 ${res.status}). ${hint}`);
+}
+
+/** 요청이 서버에 닿지도 못한 오류(인터넷 끊김 등)를 쉬운 말로 */
+export function describeRequestError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e ?? "");
+  if (/net::|ERR_|ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|Failed to fetch|network|offline|timed? ?out/i.test(raw)) {
+    return "Readwise에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+  }
+  return raw ? `요청에 실패했습니다: ${raw}` : "요청에 실패했습니다 (알 수 없는 오류).";
+}
 /** Readwise에 (오늘의) Daily Review가 없음 — API가 404 "Review not found."로 알린다 */
 export class ReadwiseNoReviewError extends Error {}
 
@@ -17,6 +45,8 @@ export type ProgressCallback = (info: {
   pages: number;
   books: number;
   highlights: number;
+  /** 요청 한도에 걸려 기다리는 중이면 남은 초 */
+  waitSec?: number;
 }) => void;
 
 export class ReadwiseClient {
@@ -35,7 +65,7 @@ export class ReadwiseClient {
     if (res.status === 401) {
       throw new ReadwiseAuthError("토큰이 올바르지 않습니다.");
     }
-    throw new ReadwiseApiError(`예상치 못한 응답: ${res.status}`);
+    throw serverError("토큰 확인", res);
   }
 
   async exportAll(
@@ -58,7 +88,10 @@ export class ReadwiseClient {
       const res = await this.request(url.toString(), "GET");
 
       if (res.status === 429) {
-        const retryAfter = parseInt(res.headers["retry-after"] ?? "60", 10);
+        // 한도에 걸리면 Readwise가 알려 준 시간만큼 쉬었다가 이어 받는다 — 멈춘 것처럼 보이지 않게 알린다
+        const asked = parseInt(res.headers["retry-after"] ?? "60", 10);
+        const retryAfter = Number.isFinite(asked) && asked > 0 ? Math.min(asked, 300) : 60;
+        onProgress?.({ pages, books: collected.length, highlights: highlightCount, waitSec: retryAfter });
         await sleep(retryAfter * 1000);
         continue;
       }
@@ -66,9 +99,7 @@ export class ReadwiseClient {
         throw new ReadwiseAuthError("토큰이 올바르지 않습니다.");
       }
       if (res.status < 200 || res.status >= 300) {
-        throw new ReadwiseApiError(
-          `Readwise API 오류 (${res.status}): ${res.text?.slice(0, 200) ?? ""}`,
-        );
+        throw serverError("하이라이트 받아오기", res);
       }
 
       const data = res.json as { results: ReadwiseBook[]; nextPageCursor: string | null };
@@ -104,9 +135,7 @@ export class ReadwiseClient {
       throw new ReadwiseRateLimitError(retryAfter);
     }
     if (res.status < 200 || res.status >= 300) {
-      throw new ReadwiseApiError(
-        `Daily Review 가져오기 실패 (${res.status}): ${res.text?.slice(0, 200) ?? ""}`,
-      );
+      throw serverError("Daily Review 가져오기", res);
     }
     return res.json as DailyReview;
   }
@@ -129,9 +158,7 @@ export class ReadwiseClient {
       throw new ReadwiseRateLimitError(retryAfter);
     }
     if (res.status < 200 || res.status >= 300) {
-      throw new ReadwiseApiError(
-        `복습 완료 표시 실패 (${res.status}): ${res.text?.slice(0, 200) ?? ""}`,
-      );
+      throw serverError("복습 완료 표시", res);
     }
     return res.json as { review_id: number; review_completed: boolean };
   }

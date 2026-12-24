@@ -1,8 +1,10 @@
 import { Notice } from "obsidian";
 import {
+  describeRequestError,
   ReadwiseApiError,
   ReadwiseAuthError,
   ReadwiseClient,
+  TOKEN_HELP,
 } from "./api";
 import type ReadwiseSearchPlugin from "./main";
 import { ReadwiseBook } from "./types";
@@ -69,7 +71,9 @@ export class SyncService {
     try {
       const fetched = await client.exportAll(updatedAfter, (info) => {
         progressNotice?.setMessage(
-          `Readwise 동기화 중... ${info.pages}p · ${info.books}권 · ${info.highlights}건`,
+          info.waitSec
+            ? `Readwise 동기화 중... 요청이 많아 ${info.waitSec}초 쉬었다가 이어 받습니다 (지금까지 ${info.books}권 · ${info.highlights}건)`
+            : `Readwise 동기화 중... ${info.pages}쪽 · ${info.books}권 · ${info.highlights}건`,
         );
       });
 
@@ -166,10 +170,9 @@ export class SyncService {
   }
 
   private formatError(e: unknown): string {
-    if (e instanceof ReadwiseAuthError) return `인증 실패: ${e.message}`;
-    if (e instanceof ReadwiseApiError) return `Readwise API 오류: ${e.message}`;
-    if (e instanceof Error) return `동기화 실패: ${e.message}`;
-    return "동기화 실패 (알 수 없는 오류)";
+    if (e instanceof ReadwiseAuthError) return `인증 실패: ${e.message} ${TOKEN_HELP}`;
+    if (e instanceof ReadwiseApiError) return e.message;
+    return `동기화 실패 — ${describeRequestError(e)}`;
   }
 }
 
