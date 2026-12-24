@@ -3,6 +3,7 @@ import {
   Editor,
   EditorPosition,
   MarkdownRenderer,
+  Menu,
   Modal,
   Notice,
   Platform,
@@ -871,6 +872,59 @@ export class HighlightBrowserModal extends Modal {
       else this.focusInput();
     });
     card.addEventListener("dblclick", () => this.insertHits([hit]));
+    card.addEventListener("contextmenu", (evt) => this.showCardMenu(evt, hit));
+  }
+
+  /** 카드 우클릭 메뉴 — 그 카드를 지금 보는 카드로 잡고, 키를 외우지 않아도 되는 일들을 모아 보인다 */
+  private showCardMenu(evt: MouseEvent, hit: SearchHit) {
+    evt.preventDefault();
+    this.setCurrent(hit, false);
+    const id = hit.highlight.id;
+    const bookId = hit.book.user_book_id;
+    const noted = this.plugin.noteIndex.has(id);
+    const picked = this.selected.has(id);
+    const onlyThisBook = this.bookIds.size === 1 && this.bookIds.has(bookId);
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle("인용 넣기").setIcon("quote").onClick(() => this.insertHits([hit])));
+    menu.addItem((i) => i.setTitle("인용 복사").setIcon("copy").onClick(() => void this.copy(hit)));
+    menu.addItem((i) =>
+      i.setTitle("본문만 복사").setIcon("text").onClick(async () => {
+        try {
+          await navigator.clipboard.writeText((hit.highlight.text ?? "").trim());
+          new Notice("본문을 복사했습니다.");
+        } catch {
+          new Notice("복사하지 못했습니다.");
+        }
+      }),
+    );
+    menu.addItem((i) =>
+      i
+        .setTitle(noted ? "노트 열기" : "메모 노트")
+        .setIcon(noted ? "file-check" : "file-plus")
+        .onClick(() => this.openMemo(hit)),
+    );
+    menu.addSeparator();
+    menu.addItem((i) =>
+      i
+        .setTitle(picked ? "고르기 해제" : "여러 개 넣기에 고르기")
+        .setIcon(picked ? "square" : "check-square")
+        .onClick(() => {
+          this.toggleSelect(hit);
+          this.focusInput();
+        }),
+    );
+    if (!onlyThisBook) {
+      menu.addItem((i) =>
+        i.setTitle("이 책의 밑줄만 보기").setIcon("book-open").onClick(() => {
+          this.bookIds.clear();
+          this.bookIds.add(bookId);
+          this.refresh();
+          this.focusInput();
+        }),
+      );
+    }
+    menu.onHide(() => this.focusInput());
+    menu.showAtMouseEvent(evt);
   }
 
   /** 고른 순서(1부터) — 안 골랐으면 0. 넣을 때도 이 순서다 */

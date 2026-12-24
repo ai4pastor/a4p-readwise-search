@@ -1,4 +1,4 @@
-import { ItemView, Notice, setIcon, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Notice, setIcon, WorkspaceLeaf } from "obsidian";
 import {
   describeRequestError,
   ReadwiseApiError,
@@ -631,6 +631,59 @@ export class ReadwiseSearchView extends ItemView {
       "aria-label",
       spot?.hint ?? "Readwise 책 페이지로 이동 (그곳에서 'Find similar highlights' 사용 가능)",
     );
+
+    card.addEventListener("contextmenu", (evt) => this.showCardMenu(evt, hit, card, insertBtn, rwUrl, spot?.label));
+  }
+
+  /**
+   * 카드 우클릭(휴대폰은 길게 누르기) 메뉴 — 카드 모양은 그대로 두고 자주 쓰는 일을 한 번에.
+   * 단추에 없는 것: 인용·본문 복사, 이 책의 밑줄만 보기.
+   */
+  private showCardMenu(
+    evt: MouseEvent,
+    hit: SearchHit,
+    card: HTMLElement,
+    insertBtn: HTMLButtonElement,
+    openUrl: string,
+    openLabel: string | undefined,
+  ) {
+    evt.preventDefault();
+    const opts = citationOptions(this.plugin.settings);
+    const noted = this.plugin.noteIndex.has(hit.highlight.id);
+    const bookId = hit.book.user_book_id;
+    const onlyThisBook = this.filters.bookIds?.size === 1 && this.filters.bookIds.has(bookId);
+    const menu = new Menu();
+    menu.addItem((i) =>
+      i.setTitle("인용 삽입").setIcon("quote").onClick(() => {
+        if (insertCitation(this.app, hit, opts)) showInserted(card, insertBtn);
+      }),
+    );
+    menu.addItem((i) =>
+      i.setTitle("인용 복사").setIcon("copy").onClick(() => void copyText(formatHitCitation(hit, opts), "인용을 복사했습니다.")),
+    );
+    menu.addItem((i) =>
+      i.setTitle("본문만 복사").setIcon("text").onClick(() => void copyText((hit.highlight.text ?? "").trim(), "본문을 복사했습니다.")),
+    );
+    menu.addItem((i) =>
+      i
+        .setTitle(noted ? "노트 열기" : "노트 생성")
+        .setIcon(noted ? "file-check" : "file-plus")
+        .onClick(() => void createHighlightNoteFromHit(this.app, this.plugin.settings, this.plugin.noteIndex, hit)),
+    );
+    menu.addSeparator();
+    if (!onlyThisBook) {
+      menu.addItem((i) =>
+        i.setTitle("이 책의 밑줄만 보기").setIcon("book-open").onClick(() => {
+          this.filters.bookIds = new Set([bookId]);
+          this.renderFilters();
+          this.runSearch();
+        }),
+      );
+    }
+    menu.addItem((i) =>
+      i.setTitle(`${openLabel ?? "Readwise"}에서 열기`).setIcon("external-link").onClick(() => window.open(openUrl, "_blank")),
+    );
+    menu.showAtMouseEvent(evt);
   }
 
   private async runSyncFromPanel(btn: HTMLButtonElement) {
@@ -995,6 +1048,15 @@ function showInserted(card: HTMLElement, btn: HTMLButtonElement) {
       card.removeClass("is-flash");
     }, 1300),
   );
+}
+
+async function copyText(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    new Notice(done);
+  } catch {
+    new Notice("복사하지 못했습니다.");
+  }
 }
 
 function truncate(s: string, n: number): string {
