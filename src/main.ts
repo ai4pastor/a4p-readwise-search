@@ -120,6 +120,19 @@ export default class ReadwiseSearchPlugin extends Plugin {
     this.cache = { ...EMPTY_CACHE, ...(raw.cache ?? {}) };
   }
 
+  /**
+   * 다른 기기에서 바뀐 data.json이 동기화돼 들어왔을 때(Obsidian Sync · iCloud 등) 다시 읽는다.
+   * 다시 읽지 않으면 이 기기가 낡은 설정·캐시를 든 채로 있다가, 다음에 저장할 때 새 것을 덮어쓴다.
+   * 이 기기에서 동기화가 도는 중이거나 미뤄 둔 저장이 있으면 건드리지 않는다(곧 이 기기 것이 쓰인다).
+   */
+  async onExternalSettingsChange() {
+    if (this.sync?.isRunning() || this.saveTimer !== null) return;
+    await this.loadState();
+    this.setupAutoSync();
+    this.applyFontScaleToViews();
+    this.notifyViews();
+  }
+
   async persist() {
     if (this.saveTimer !== null) {
       window.clearTimeout(this.saveTimer);
