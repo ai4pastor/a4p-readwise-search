@@ -5,7 +5,8 @@
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production"
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "test": "esbuild tests/run.ts --bundle --platform=node --outfile=.test-out/run.js --log-level=warning && node .test-out/run.js"
   },
   "keywords": ["obsidian", "readwise", "plugin"],
   "author": "abadcsh",
