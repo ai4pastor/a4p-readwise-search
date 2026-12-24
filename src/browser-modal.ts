@@ -226,8 +226,15 @@ export class HighlightBrowserModal extends Modal {
     window.setTimeout(() => this.focusInput(), 0);
 
     // 좁은 창(모바일·작은 화면)에서는 한 단으로 접는다
+    // 처음 한 번은 바로 맞춘다 — 휴대폰에서 넓은 모양이 한 장면 비쳤다가 접히지 않게
+    this.modalEl.toggleClass("is-narrow", this.modalEl.clientWidth < NARROW_PX);
+    // 크기 알림 안에서 바로 모양을 바꾸면 같은 화면 그리기 안에서 크기가 또 바뀌어
+    // 「ResizeObserver loop completed…」 경고가 콘솔에 남는다 — 다음 화면 그리기로 미룬다
     this.resizeObserver = new ResizeObserver(() => {
-      this.modalEl.toggleClass("is-narrow", this.modalEl.clientWidth < NARROW_PX);
+      window.requestAnimationFrame(() => {
+        if (!this.modalEl.isConnected) return;
+        this.modalEl.toggleClass("is-narrow", this.modalEl.clientWidth < NARROW_PX);
+      });
     });
     this.resizeObserver.observe(this.modalEl);
   }

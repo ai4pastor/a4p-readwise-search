@@ -66,6 +66,8 @@ export class ReadwiseSearchView extends ItemView {
   private debounceTimer: number | null = null;
   /** 결과 카드를 나눠 그리는 작업 번호 (renderSearchResults) */
   private renderJob = 0;
+  /** 검색 탭으로 돌아왔을 때 되돌릴 목록 위치 — 한 번 쓰고 비운다 */
+  private pendingScroll = 0;
   private currentQuery = "";
   /** 카드에서 강조할 낱말 — 조사를 떼고 찾았으면 뗀 낱말 (searchWithFallback) */
   private markTerms: string[] = [];
@@ -142,6 +144,8 @@ export class ReadwiseSearchView extends ItemView {
       if (tab === "daily" && !this.dailyFetched) void this.fetchDaily();
       return;
     }
+    // 검색 탭을 떠날 때 목록 위치를 기억했다가, 돌아오면 그 자리로 (복습 탭을 다녀오면 맨 위로 가던 것)
+    if (this.activeTab === "search") this.pendingScroll = this.searchResultsEl?.scrollTop ?? 0;
     this.activeTab = tab;
     this.renderTabs();
     this.renderActiveTab();
@@ -511,6 +515,14 @@ export class ReadwiseSearchView extends ItemView {
     el.empty();
     const job = ++this.renderJob;
     const win = el.ownerDocument.defaultView ?? window;
+    if (this.pendingScroll > 0) {
+      // 기억해 둔 자리로 돌아가려면 그 아래 카드까지 있어야 한다 — 이번만 한 번에 다 그린다
+      const top = this.pendingScroll;
+      this.pendingScroll = 0;
+      for (const hit of hits) this.renderSearchCard(hit);
+      el.scrollTop = top;
+      return;
+    }
     const step = (from: number) => {
       if (job !== this.renderJob || this.searchResultsEl !== el) return;
       // 창이 가려져 있으면 화면 그리기 신호가 오지 않는다 — 그때는 배치 비용도 없으니 한 번에 다 그린다
