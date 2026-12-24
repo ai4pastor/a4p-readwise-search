@@ -46,6 +46,8 @@ export type ReadwiseTab = "search" | "daily";
 
 const DEBOUNCE_MS = 150;
 const SNIPPET_MAX = 280;
+/** 결과 카드를 한 번에 그리는 장수 — 사이드 패널 한두 화면 분량 */
+const CARD_CHUNK = 20;
 const TAG_VISIBLE_LIMIT = 20;
 
 export class ReadwiseSearchView extends ItemView {
@@ -60,6 +62,8 @@ export class ReadwiseSearchView extends ItemView {
   private searchStatusEl: HTMLDivElement | null = null;
   private searchResultsEl: HTMLDivElement | null = null;
   private debounceTimer: number | null = null;
+  /** 결과 카드를 나눠 그리는 작업 번호 (renderSearchResults) */
+  private renderJob = 0;
   private currentQuery = "";
   /** 카드에서 강조할 낱말 — 조사를 떼고 찾았으면 뗀 낱말 (searchWithFallback) */
   private markTerms: string[] = [];
@@ -119,6 +123,7 @@ export class ReadwiseSearchView extends ItemView {
   }
 
   async onClose() {
+    this.renderJob++;
     if (this.debounceTimer !== null) window.clearTimeout(this.debounceTimer);
   }
 
@@ -469,10 +474,26 @@ export class ReadwiseSearchView extends ItemView {
     });
   }
 
+  /**
+   * 카드를 나눠 그린다 — 처음 한 화면 분량만 바로, 나머지는 화면을 그릴 때마다 한 묶음씩 이어서.
+   * 100장을 한 번에 그리면 화면 배치까지 46ms(다음 화면까지 82ms) 걸려 글자를 칠 때마다 멈칫한다 —
+   * 20장이면 10ms(27ms). 2026-12-24 개발 볼트 실측.
+   * 그리는 사이 새 검색이 오면(renderJob이 바뀌면) 앞 작업은 버린다.
+   */
   private renderSearchResults(hits: SearchHit[]) {
-    if (!this.searchResultsEl) return;
-    this.searchResultsEl.empty();
-    for (const hit of hits) this.renderSearchCard(hit);
+    const el = this.searchResultsEl;
+    if (!el) return;
+    el.empty();
+    const job = ++this.renderJob;
+    const win = el.ownerDocument.defaultView ?? window;
+    const step = (from: number) => {
+      if (job !== this.renderJob || this.searchResultsEl !== el) return;
+      // 창이 가려져 있으면 화면 그리기 신호가 오지 않는다 — 그때는 배치 비용도 없으니 한 번에 다 그린다
+      const to = el.ownerDocument.hidden ? hits.length : Math.min(hits.length, from + CARD_CHUNK);
+      for (let i = from; i < to; i++) this.renderSearchCard(hits[i]);
+      if (to < hits.length) win.requestAnimationFrame(() => step(to));
+    };
+    step(0);
   }
 
   private renderSearchCard(hit: SearchHit) {
