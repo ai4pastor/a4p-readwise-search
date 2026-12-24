@@ -111,6 +111,7 @@ export default class ReadwiseSearchPlugin extends Plugin {
 
   onunload() {
     this.insertBar?.dismiss();
+    this.flushPersist();
   }
 
   async loadState() {
@@ -120,8 +121,32 @@ export default class ReadwiseSearchPlugin extends Plugin {
   }
 
   async persist() {
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
     const payload: PersistedState = { settings: this.settings, cache: this.cache };
     await this.saveData(payload);
+  }
+
+  private saveTimer: number | null = null;
+
+  /**
+   * 글자칸·슬라이더처럼 연달아 바뀌는 값을 위한 저장 — 0.8초 조용해지면 한 번만 쓴다.
+   * data.json에는 설정과 하이라이트 캐시가 함께 들어 있어(메인 볼트 1.4MB) 글자마다 쓰면 통째 쓰기가 겹친다.
+   * 설정 창을 닫거나 플러그인을 끌 때는 flushPersist()로 바로 쓴다.
+   */
+  persistSoon() {
+    if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = null;
+      void this.persist();
+    }, 800);
+  }
+
+  /** 미뤄 둔 저장이 있으면 지금 쓴다 */
+  flushPersist() {
+    if (this.saveTimer !== null) void this.persist();
   }
 
   // ───────── 토큰 (v0.3.1) ─────────

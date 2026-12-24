@@ -750,10 +750,12 @@ export class HighlightBrowserModal extends Modal {
   private rememberQuery() {
     const q = this.query.trim();
     if (!q || this.list.length === 0) return;
+    // 이미 맨 앞에 있는 검색어면 쓸 것이 없다 — 창을 닫을 때마다(인용을 넣을 때마다) 캐시까지 통째로 다시 쓰지 않는다
+    if (this.plugin.settings.recentQueries[0] === q) return;
     const recent = this.plugin.settings.recentQueries.filter((x) => x !== q);
     recent.unshift(q);
     this.plugin.settings.recentQueries = recent.slice(0, RECENT_MAX);
-    void this.plugin.persist();
+    this.plugin.persistSoon();
   }
 
   private renderList() {

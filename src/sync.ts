@@ -86,7 +86,11 @@ export class SyncService {
       this.plugin.settings.highlightCount = highlightCount;
       this.plugin.settings.cacheVersion = CACHE_VERSION;
 
-      await this.plugin.persist();
+      // 자동 동기화에서 받은 것이 없으면 디스크에는 쓰지 않는다 — 바뀐 것은 lastSyncAt뿐인데
+      // 그것 때문에 시간마다 캐시까지 통째로(1MB 넘게) 다시 쓰면 기기 사이 동기화만 바빠진다.
+      // 다시 켰을 때 lastSyncAt이 조금 옛 값이어도 다음 증분이 그만큼 넓게 받을 뿐 결과는 같다.
+      const nothingNew = quiet && !full && fetched.length === 0;
+      if (!nothingNew) await this.plugin.persist();
 
       let msg = `Readwise 동기화 완료 · ${merged.length}권 · ${highlightCount}건`;
       if (deleted > 0) msg += ` · 삭제 반영 ${deleted}건`;

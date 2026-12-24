@@ -85,6 +85,12 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  /** 설정 창을 닫으면 미뤄 둔 저장(글자칸·슬라이더)을 바로 쓴다 */
+  hide(): void {
+    this.plugin.flushPersist();
+    super.hide();
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
@@ -286,7 +292,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.suggestTrigger)
           .onChange(async (value) => {
             this.plugin.settings.suggestTrigger = value.replace(/\s/g, "");
-            await this.plugin.persist();
+            this.plugin.persistSoon();
           }),
       );
 
@@ -304,7 +310,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             // FolderSuggest는 선택 시 후행 슬래시를 붙이므로 저장 전에 정리한다
             this.plugin.settings.noteRootFolder = value.trim().replace(/\/+$/, "") || "Readwise";
-            await this.plugin.persist();
+            this.plugin.persistSoon();
           });
         new FolderSuggest(this.app, text.inputEl);
       })
@@ -337,7 +343,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
           .onChange(async (value) => {
             const v = value.trim();
             this.plugin.settings.noteTemplatePath = v ? normalizePath(v) : "";
-            await this.plugin.persist();
+            this.plugin.persistSoon();
           });
         new FileSuggest(this.app, text.inputEl);
       })
@@ -401,7 +407,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange(async (value) => {
             this.plugin.settings.fontScale = value;
-            await this.plugin.persist();
+            this.plugin.persistSoon();
             this.plugin.applyFontScaleToViews();
           }),
       );
@@ -441,7 +447,7 @@ export class ReadwiseSearchSettingTab extends PluginSettingTab {
         .addTextArea((ta) => {
           ta.setValue(settings.citationTemplate).onChange(async (value) => {
             settings.citationTemplate = value;
-            await this.plugin.persist();
+            this.plugin.persistSoon();
             updatePreview();
           });
           ta.inputEl.rows = 7;
