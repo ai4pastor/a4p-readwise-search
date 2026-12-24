@@ -113,7 +113,10 @@ export function insertAtPlace(editor: Editor, text: string, place: InsertPlace):
     return place.pos.line + 1 + (place.pos.ch > 0 ? 1 : 0);
   }
   const lead = place.atEnd || !text.startsWith("^[") ? place.prefix : "";
-  replaceWithCitation(editor, lead + text, place.pos);
+  // 문장 가운데에 넣을 때 뒤 글이 인용에 달라붙지 않게 한 칸 띄운다(문장부호·닫는 괄호 앞은 그대로)
+  const next = editor.getLine(place.pos.line).charAt(place.pos.ch);
+  const trail = next !== "" && !/[\s.,!?…:;)\]}」』”’"']/.test(next) ? " " : "";
+  replaceWithCitation(editor, lead + text + trail, place.pos);
   return place.lineNo;
 }
 

@@ -243,13 +243,11 @@ export default class ReadwiseSearchPlugin extends Plugin {
     const first = currentInsertPlace(editor, false).pos;
     editor.scrollIntoView({ from: first, to: first }, true);
     const title = hits[0].book.title?.trim() || "제목 없음";
-    const what =
-      hits.length === 1
-        ? `「${title.length > 22 ? `${title.slice(0, 22)}…` : title}」 밑줄을`
-        : `밑줄 ${hits.length}개를`;
+    const one = hits.length === 1;
     const bar = new InsertConfirmBar({
       view,
-      what,
+      what: one ? (title.length > 22 ? `${title.slice(0, 22)}…` : title) : `밑줄 ${hits.length}개`,
+      whatTail: one ? " 밑줄을" : "를",
       preferred: this.settings.citationFormat,
       getPlace: (moved) => currentInsertPlace(editor, moved),
       insert: (place, format) => {

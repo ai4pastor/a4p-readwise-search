@@ -10,8 +10,10 @@ import type { InsertPlace } from "./insert-place";
 
 export interface InsertConfirmOptions {
   view: MarkdownView;
-  /** 물음에 보여 줄 이름 — 책 제목 또는 "밑줄 3개" */
+  /** 물음에 꼬리표로 보여 줄 이름 — 책 제목 또는 "밑줄 3개" */
   what: string;
+  /** 이름 뒤에 잇는 말 — " 밑줄을" · "를" */
+  whatTail: string;
   /** 지금 고른 인용 형식 — 그 단추를 강조한다 */
   preferred: CitationFormat;
   /** 지금 넣을 자리 — moved: 띠가 뜬 뒤 사용자가 본문을 눌러 커서를 옮겼는가 */
@@ -123,11 +125,14 @@ export class InsertConfirmBar {
     const ask = text.createDiv({ cls: "a4p-rw-insert-bar-ask" });
     ask.appendText("여기에 ");
     ask.createSpan({ cls: "a4p-rw-insert-bar-name", text: this.opts.what });
-    ask.appendText(" 넣을까요?");
+    ask.appendText(`${this.opts.whatTail} 넣을까요?`);
     text.createDiv({ cls: "a4p-rw-insert-bar-place", text: place.label });
     text.createDiv({
       cls: "a4p-rw-insert-bar-hint",
-      text: "본문의 다른 곳을 누르면 그 자리로 바뀝니다",
+      // 읽기 화면에서는 커서를 옮길 수 없고 자리 표시도 세우지 못한다
+      text: this.cm
+        ? "본문의 다른 곳을 누르면 그 자리로 바뀝니다"
+        : "읽기 화면입니다 — 자리를 바꾸려면 취소한 뒤 편집 화면에서 커서를 두세요",
     });
     const btns = el.createDiv({ cls: "a4p-rw-insert-bar-btns" });
     const { preferred } = this.opts;

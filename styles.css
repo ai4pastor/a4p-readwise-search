@@ -1001,13 +1001,15 @@
 .a4p-rw-insert-bar {
   position: fixed;
   z-index: var(--layer-popover);
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  /* 물음(아이콘 + 글)이 윗줄, 단추가 아랫줄 — 형식 단추가 여럿이라 한 줄에 두면 물음이 꺾인다 */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 10px;
   /* 오른쪽 가장자리 가까이에서도 좁아지지 않게 — 내용 너비를 그대로 쓰고 스크립트가 안쪽으로 당긴다 */
   width: max-content;
-  max-width: min(680px, calc(100vw - 32px));
-  padding: 8px 10px 8px 12px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 10px 12px;
   border: 1px solid var(--interactive-accent);
   border-radius: 10px;
   background: var(--background-primary);
@@ -1022,7 +1024,7 @@
 
 .a4p-rw-insert-bar-icon {
   display: inline-flex;
-  flex: 0 0 auto;
+  margin-top: 2px;
   color: var(--text-accent);
 }
 
@@ -1060,8 +1062,8 @@
 }
 
 .a4p-rw-insert-bar-btns {
-  display: inline-flex;
-  flex: 0 1 auto;
+  grid-column: 1 / -1;
+  display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
