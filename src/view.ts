@@ -207,7 +207,16 @@ export class ReadwiseSearchView extends ItemView {
 
     const syncBtn = header.createEl("button", { cls: "a4p-rw-sync-btn" });
     setIcon(syncBtn, "refresh-cw");
-    syncBtn.setAttr("aria-label", "Readwise 동기화 (증분)");
+    // 말풍선에 마지막으로 받은 때를 함께 — 올릴 때마다 새로 계산한다
+    const syncLabel = () => {
+      const last = formatRelative(this.plugin.settings.lastSyncAt);
+      syncBtn.setAttr(
+        "aria-label",
+        last ? `Readwise에서 바뀐 것만 받아오기 — 마지막 동기화 ${last}` : "Readwise에서 바뀐 것만 받아오기",
+      );
+    };
+    syncLabel();
+    syncBtn.addEventListener("mouseenter", syncLabel);
     syncBtn.addEventListener("click", () => void this.runSyncFromPanel(syncBtn));
 
     // 지금 검색어·필터 그대로 큰 검색 창에서 보기 (v0.3.0)
