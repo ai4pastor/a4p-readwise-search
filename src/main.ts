@@ -1,5 +1,14 @@
 import { Notice, Plugin, requireApiVersion, WorkspaceLeaf } from "obsidian";
-import { registerCitationTracker } from "./citation";
+import {
+  currentInsertPlace,
+  findTargetMarkdownView,
+  formatHitCitation,
+  insertAtPlace,
+  registerCitationTracker,
+} from "./citation";
+import { joinCitations } from "./citation-format";
+import { InsertConfirmBar } from "./insert-bar";
+import type { SearchHit } from "./search";
 import { BrowserOpenOptions, HighlightBrowserModal } from "./browser-modal";
 import { triggerExtension } from "./trigger";
 import {
@@ -100,7 +109,9 @@ export default class ReadwiseSearchPlugin extends Plugin {
     });
   }
 
-  onunload() {}
+  onunload() {
+    this.insertBar?.dismiss();
+  }
 
   async loadState() {
     const raw = ((await this.loadData()) ?? {}) as Partial<PersistedState>;
@@ -206,6 +217,58 @@ export default class ReadwiseSearchPlugin extends Plugin {
     workspace.revealLeaf(leaf);
     const view = leaf.view;
     if (view instanceof ReadwiseSearchView) view.setTab(tab);
+  }
+
+  /** 큰 검색 창에서 넘어온 「넣을 자리에서 묻기」 띠 — 한 번에 하나만 */
+  private insertBar: InsertConfirmBar | null = null;
+
+  /** 큰 검색 창이 인용을 넣을 노트 — 창 머리의 「넣을 곳」 표시와 넣기 전 확인에 쓴다 */
+  insertTargetView() {
+    return findTargetMarkdownView(this.app);
+  }
+
+  /**
+   * 큰 검색 창의 「인용 넣기」 — 창이 닫힌 뒤, 넣을 노트를 앞으로 가져와 자리를 보여 주고
+   * 작은 띠로 「여기에 넣을까요?」를 물은 다음 넣는다. 끝나면 띠에서 검색 창으로 돌아갈 수 있다.
+   * 넣을 노트가 없으면 false(부르는 쪽이 창을 닫지 않는다).
+   */
+  confirmInsert(hits: SearchHit[], reopen: () => void): boolean {
+    const view = this.insertTargetView();
+    if (!view?.file || hits.length === 0) return false;
+    this.insertBar?.dismiss();
+    const targetPath = view.file.path;
+    const { editor } = view;
+    this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+    // 커서·선택은 건드리지 않고 화면만 그 자리로 옮긴다
+    const first = currentInsertPlace(editor, false).pos;
+    editor.scrollIntoView({ from: first, to: first }, true);
+    const title = hits[0].book.title?.trim() || "제목 없음";
+    const what =
+      hits.length === 1
+        ? `「${title.length > 22 ? `${title.slice(0, 22)}…` : title}」 밑줄을`
+        : `밑줄 ${hits.length}개를`;
+    const bar = new InsertConfirmBar({
+      view,
+      what,
+      preferred: this.settings.citationFormat,
+      getPlace: (moved) => currentInsertPlace(editor, moved),
+      insert: (place, format) => {
+        // 띠가 떠 있는 동안 그 칸에서 다른 노트를 열었으면 넣지 않는다
+        if (view.file?.path !== targetPath) {
+          new Notice("넣을 노트가 바뀌어 넣지 않았습니다.");
+          return null;
+        }
+        const opts = { format, template: this.settings.citationTemplate };
+        const parts = hits.map((h) => formatHitCitation(h, opts));
+        return insertAtPlace(editor, parts.length === 1 ? parts[0] : joinCitations(parts), place);
+      },
+      back: reopen,
+      onDismiss: () => {
+        if (this.insertBar === bar) this.insertBar = null;
+      },
+    });
+    this.insertBar = bar;
+    return true;
   }
 
   /** 큰 검색 창 — 명령·노트의 ,,·사이드 패널 "크게 보기"가 모두 여기로 온다 */

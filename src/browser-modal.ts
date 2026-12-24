@@ -10,8 +10,8 @@ import {
 } from "obsidian";
 import {
   citationOptions,
+  currentInsertPlace,
   formatHitCitation,
-  insertCitationText,
   replaceWithCitation,
 } from "./citation";
 import {
@@ -54,6 +54,22 @@ export interface BrowserOpenOptions {
   /** 사이드 패널의 "크게 보기"에서 넘어온 필터 */
   filters?: ActiveFilters;
   target?: BrowserTarget;
+  /** 넣은 뒤 「검색 창으로 돌아가기」 — 닫기 전의 검색어·필터·보던 밑줄을 그대로 되살린다 */
+  restore?: BrowserState;
+}
+
+/** 창을 닫기 직전의 모습 (돌아가기용 — 고른 것은 넣었으므로 담지 않는다) */
+export interface BrowserState {
+  query: string;
+  sort: SortMode;
+  categories: string[];
+  bookIds: number[];
+  tagNames: string[];
+  onlyMemo: boolean;
+  onlyNoted: boolean;
+  onlyFavorite: boolean;
+  period: string;
+  currentId: number | null;
 }
 
 type Period = "all" | "week" | "month" | "year";
@@ -142,6 +158,9 @@ export class HighlightBrowserModal extends Modal {
   private selected = new Map<number, SearchHit>();
   /** 미리보기에 지금 그려진 밑줄 id — 바뀔 때만 들어오는 움직임을 준다 */
   private previewId: number | null = null;
+  /** 「검색 창으로 돌아가기」로 열렸을 때 다시 잡을 밑줄 id (첫 그리기에서 쓰고 비운다) */
+  private restoreId: number | null = null;
+  private scrollToCurrent = false;
   /** 「넣을 모양」을 마크다운 기호 그대로 볼지 (기본은 노트에 들어갈 모습으로 그림 — 창 세션 상태) */
   private showRaw = false;
   /** 그려 둔 「넣을 모양」 — 같은 인용을 다시 그릴 때(검색어를 치는 중) 그대로 다시 붙여 깜빡이지 않게 */
@@ -172,6 +191,19 @@ export class HighlightBrowserModal extends Modal {
     opts.filters?.categories?.forEach((c) => this.categories.add(c));
     opts.filters?.bookIds?.forEach((id) => this.bookIds.add(id));
     opts.filters?.tagNames?.forEach((t) => this.tagNames.add(t));
+    const back = opts.restore;
+    if (back) {
+      this.query = back.query;
+      this.sort = back.sort;
+      back.categories.forEach((c) => this.categories.add(c));
+      back.bookIds.forEach((id) => this.bookIds.add(id));
+      back.tagNames.forEach((t) => this.tagNames.add(t));
+      this.onlyMemo = back.onlyMemo;
+      this.onlyNoted = back.onlyNoted;
+      this.onlyFavorite = back.onlyFavorite;
+      this.period = back.period as Period;
+      this.restoreId = back.currentId;
+    }
     if (this.target) {
       try {
         this.targetText = this.target.editor.getRange(this.target.from, this.target.to);
@@ -240,6 +272,16 @@ export class HighlightBrowserModal extends Modal {
     sortHits(list, this.mode, this.sort, this.terms.length > 0);
     this.list = list;
     this.shown = PAGE;
+    if (this.restoreId !== null) {
+      // 돌아왔을 때 — 보던 밑줄을 다시 잡고, 목록에서 그 카드까지 펼친다
+      const at = list.findIndex((h) => h.highlight.id === this.restoreId);
+      this.restoreId = null;
+      if (at >= 0) {
+        this.current = list[at];
+        this.shown = Math.max(PAGE, Math.ceil((at + 1) / PAGE) * PAGE);
+        this.scrollToCurrent = true;
+      }
+    }
     if (!this.current || !list.some((h) => h.highlight.id === this.current!.highlight.id)) {
       this.current = list[0] ?? null;
     }
@@ -247,6 +289,10 @@ export class HighlightBrowserModal extends Modal {
     this.renderSort();
     this.renderStatus();
     this.renderList();
+    if (this.scrollToCurrent) {
+      this.scrollToCurrent = false;
+      this.listEl.querySelector(".a4p-rw-bcard.is-current")?.scrollIntoView({ block: "center" });
+    }
     this.renderPreview();
     this.renderSelection();
     this.renderRecent();
@@ -352,9 +398,7 @@ export class HighlightBrowserModal extends Modal {
     title.createSpan({ text: "Readwise 하이라이트" });
     const total = this.plugin.cache.books.reduce((n, b) => n + (b.highlights?.length ?? 0), 0);
     title.createSpan({ cls: "a4p-rw-b-pill", text: total.toLocaleString() });
-    if (this.target) {
-      head.createSpan({ cls: "a4p-rw-b-hint", text: "고른 밑줄이 노트의 ,, 자리에 들어갑니다" });
-    }
+    this.renderInsertTarget(head.createSpan({ cls: "a4p-rw-b-hint a4p-rw-b-target" }));
     const syncBtn = head.createEl("button", { cls: "a4p-rw-b-ghost a4p-rw-b-sync" });
     setIcon(syncBtn.createSpan(), "refresh-cw");
     syncBtn.createSpan({ text: "동기화" });
@@ -1117,19 +1161,61 @@ export class HighlightBrowserModal extends Modal {
 
   private insertHits(hits: SearchHit[]) {
     if (hits.length === 0) return;
-    const opts = citationOptions(this.plugin.settings);
-    const parts = hits.map((h) => formatHitCitation(h, opts));
-    const text = parts.length === 1 ? parts[0] : joinCitations(parts);
     const target = this.target;
-    this.target = undefined;
-    this.close();
-    // ,,로 열었으면 그 자리를 바꾼다. 창을 연 사이 노트가 바뀌었으면 커서 자리에 넣는다
+    // ,,로 열었으면 그 자리를 바로 바꾼다(자리를 직접 찍은 것이므로 다시 묻지 않는다)
     if (target && this.targetUnchanged(target)) {
-      replaceWithCitation(target.editor, text, target.from, target.to);
+      const opts = citationOptions(this.plugin.settings);
+      const parts = hits.map((h) => formatHitCitation(h, opts));
+      this.target = undefined;
+      this.close();
+      replaceWithCitation(target.editor, parts.length === 1 ? parts[0] : joinCitations(parts), target.from, target.to);
       target.editor.focus();
       return;
     }
-    insertCitationText(this.app, text);
+    // 그 밖에는 창이 노트를 가리고 있어 어디에 들어갈지 보이지 않는다 —
+    // 창을 닫고 넣을 자리에서 한 번 묻는다(insert-bar.ts). 끝나면 띠에서 이 창으로 돌아올 수 있다.
+    if (!this.plugin.insertTargetView()?.file) {
+      new Notice("인용을 넣을 노트가 열려 있지 않습니다. 노트를 편집 화면에 연 뒤 다시 눌러 주세요.");
+      return;
+    }
+    const state = this.snapshot();
+    this.target = undefined;
+    this.close();
+    this.plugin.confirmInsert(hits, () => this.plugin.openBrowser({ restore: state }));
+  }
+
+  private snapshot(): BrowserState {
+    return {
+      query: this.query,
+      sort: this.sort,
+      categories: Array.from(this.categories),
+      bookIds: Array.from(this.bookIds),
+      tagNames: Array.from(this.tagNames),
+      onlyMemo: this.onlyMemo,
+      onlyNoted: this.onlyNoted,
+      onlyFavorite: this.onlyFavorite,
+      period: this.period,
+      currentId: this.current?.highlight.id ?? null,
+    };
+  }
+
+  /** 창 머리의 「넣을 곳」 — 누르기 전에 어느 노트 어디에 들어갈지 미리 알려 준다 */
+  private renderInsertTarget(el: HTMLElement) {
+    setIcon(el.createSpan({ cls: "a4p-rw-b-target-icon" }), "text-cursor-input");
+    const view = this.plugin.insertTargetView();
+    if (!view?.file) {
+      el.addClass("is-none");
+      el.createSpan({ text: "넣을 노트가 열려 있지 않습니다 — 노트를 편집 화면에 연 뒤 다시 열어 주세요" });
+      return;
+    }
+    el.createSpan({ cls: "a4p-rw-b-target-label", text: "넣을 곳" });
+    el.createSpan({ cls: "a4p-rw-b-target-note", text: view.file.basename });
+    if (this.target) {
+      el.createSpan({ cls: "a4p-rw-b-target-place", text: `${this.target.from.line + 1}번째 줄 · ,,를 친 자리` });
+      return;
+    }
+    const place = currentInsertPlace(view.editor, false);
+    el.createSpan({ cls: "a4p-rw-b-target-place", text: `${place.label} — 넣기 전에 그 자리에서 한 번 더 묻습니다` });
   }
 
   private targetUnchanged(target: BrowserTarget): boolean {

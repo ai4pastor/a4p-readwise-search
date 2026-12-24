@@ -7,6 +7,7 @@ import {
   sourceFromDaily,
   sourceFromHit,
 } from "./citation-format";
+import { InsertPlace, pickInsertPlace } from "./insert-place";
 import { SearchHit } from "./search";
 import type { ReadwiseSearchSettings } from "./settings";
 import { DailyReviewHighlight } from "./types";
@@ -80,7 +81,8 @@ export function replaceWithCitation(
   editor.setCursor(editor.offsetToPos(editor.posToOffset(from) + insert.length));
 }
 
-function findTargetMarkdownView(app: App): MarkdownView | null {
+/** 인용을 넣을 편집 화면 — 마지막으로 쓰던 노트, 없으면 지금 노트, 그것도 없으면 열려 있는 아무 마크다운 노트 */
+export function findTargetMarkdownView(app: App): MarkdownView | null {
   const leaves = app.workspace.getLeavesOfType("markdown");
   if (lastMarkdownView) {
     const stillOpen = leaves.some((l) => l.view === lastMarkdownView);
@@ -95,6 +97,30 @@ function findTargetMarkdownView(app: App): MarkdownView | null {
   return null;
 }
 
+/** 편집기의 지금 커서·선택으로 넣을 자리를 정한다 (규칙은 insert-place.ts) */
+export function currentInsertPlace(editor: Editor, moved: boolean): InsertPlace {
+  return pickInsertPlace(editor, editor.getCursor("from"), editor.getCursor("to"), moved);
+}
+
+/**
+ * 정해 둔 자리에 인용을 넣고 커서를 인용 뒤에 둔다. 넣은 인용이 시작하는 줄(1부터)을 돌려준다.
+ * 블록 인용의 줄바꿈은 replaceWithCitation이 맡고, 문장 안 인용(짧게)은 자리의 prefix(한 칸 · 새 줄)를 앞에 붙인다.
+ * 각주(^[…])는 앞 글에 붙여 쓰므로 한 칸을 띄우지 않는다.
+ */
+export function insertAtPlace(editor: Editor, text: string, place: InsertPlace): number {
+  if (isBlockCitation(text)) {
+    replaceWithCitation(editor, text, place.pos);
+    return place.pos.line + 1 + (place.pos.ch > 0 ? 1 : 0);
+  }
+  const lead = place.atEnd || !text.startsWith("^[") ? place.prefix : "";
+  replaceWithCitation(editor, lead + text, place.pos);
+  return place.lineNo;
+}
+
+/**
+ * 사이드 패널의 「인용 삽입」·「모두 넣기」 — 묻지 않고 바로 넣는다(노트가 옆에 보이므로).
+ * 선택한 글이 있으면 늘 그 뒤에, 커서가 속성 칸 안이면 노트 맨 끝에 넣고, 넣은 자리가 보이게 화면을 옮긴다.
+ */
 function insertAtCursor(app: App, text: string): boolean {
   const view = findTargetMarkdownView(app);
   if (!view) {
@@ -102,30 +128,13 @@ function insertAtCursor(app: App, text: string): boolean {
     return false;
   }
   const editor = view.editor;
-  const kept = moveCursorAfterSelection(editor);
-  const at = editor.getCursor();
-  // 선택한 글 바로 뒤에 문장 안 인용(짧게)을 붙일 때는 한 칸 띄운다 — 각주(^[…])는 붙여 쓴다
-  const prev = at.ch > 0 ? editor.getLine(at.line).charAt(at.ch - 1) : "";
-  const lead = kept && !isBlockCitation(text) && !text.startsWith("^[") && prev !== "" && !/\s/.test(prev) ? " " : "";
-  replaceWithCitation(editor, lead + text, at);
-  if (kept) new Notice("선택한 글 뒤에 인용을 넣었습니다 (선택한 글은 그대로).");
-  return true;
-}
-
-/**
- * 노트에 글을 선택해 둔 채 인용을 넣을 때 — 선택을 어느 쪽으로 끌었든 늘 선택한 글 **뒤**에 넣는다
- * (전에는 선택의 머리 쪽이라, 거꾸로 끌어 선택하면 그 글 앞에 들어갔다).
- * 선택이 있으면 그 끝(줄바꿈까지 선택했으면 앞 줄 끝)으로 커서를 옮기고 true.
- */
-function moveCursorAfterSelection(editor: Editor): boolean {
-  if (!editor.somethingSelected()) return false;
-  const from = editor.getCursor("from");
-  const to = editor.getCursor("to");
-  if (to.ch === 0 && to.line > from.line) {
-    const line = to.line - 1;
-    editor.setCursor({ line, ch: editor.getLine(line).length });
-  } else {
-    editor.setCursor(to);
-  }
+  const selected = editor.somethingSelected();
+  // moved = true: 본문 첫 줄 맨 앞의 커서도 사용자가 둔 자리로 본다 — 속성 칸 안일 때만 맨 끝으로 보낸다
+  const place = currentInsertPlace(editor, true);
+  insertAtPlace(editor, text, place);
+  const cur = editor.getCursor();
+  editor.scrollIntoView({ from: cur, to: cur }, true);
+  if (place.atEnd) new Notice("커서가 속성 칸에 있어 노트 맨 끝에 인용을 넣었습니다.");
+  else if (selected) new Notice("선택한 글 뒤에 인용을 넣었습니다 (선택한 글은 그대로).");
   return true;
 }

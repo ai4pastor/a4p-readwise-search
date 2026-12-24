@@ -942,8 +942,160 @@
   color: var(--text-muted);
 }
 
+/* 창 머리의 「넣을 곳」 — 창이 노트를 가려 넣을 자리가 안 보이므로 글로 알려 준다 */
+.a4p-rw-b-target {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.a4p-rw-b-target-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-accent);
+}
+
+.a4p-rw-b-target.is-none .a4p-rw-b-target-icon {
+  color: var(--text-faint);
+}
+
+.a4p-rw-b-target-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.a4p-rw-b-target-label {
+  flex: none;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.a4p-rw-b-target-note {
+  flex: none;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 999px;
+  color: var(--text-normal);
+}
+
+.a4p-rw-b-target-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .a4p-rw-browser .a4p-rw-b-sync {
   margin-left: auto;
+}
+
+/* ───────── 넣을 자리에서 묻는 확인 띠 (insert-bar.ts) ─────────
+   창의 body에 붙는다 — 좌표는 화면 기준(fixed)으로 스크립트가 넣는다 */
+.a4p-rw-insert-bar {
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* 오른쪽 가장자리 가까이에서도 좁아지지 않게 — 내용 너비를 그대로 쓰고 스크립트가 안쪽으로 당긴다 */
+  width: max-content;
+  max-width: min(680px, calc(100vw - 32px));
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 10px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.a4p-rw-insert-bar.is-done {
+  border-color: var(--text-success);
+}
+
+.a4p-rw-insert-bar-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-accent);
+}
+
+.a4p-rw-insert-bar.is-done .a4p-rw-insert-bar-icon {
+  color: var(--text-success);
+}
+
+.a4p-rw-insert-bar-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.a4p-rw-insert-bar-text {
+  min-width: 0;
+}
+
+.a4p-rw-insert-bar-ask {
+  font-weight: 600;
+}
+
+.a4p-rw-insert-bar-name {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+}
+
+.a4p-rw-insert-bar-place {
+  margin-top: 2px;
+  font-size: var(--font-ui-smaller);
+}
+
+.a4p-rw-insert-bar-hint {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.a4p-rw-insert-bar-btns {
+  display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.a4p-rw-insert-bar-btns button {
+  height: auto;
+  padding: 4px 12px;
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+/* 넣을 자리 표시 — 깜박이는 굵은 세로줄 */
+.a4p-rw-insert-mark {
+  position: fixed;
+  z-index: var(--layer-popover);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 25%, transparent);
+  pointer-events: none;
+  animation: a4p-rw-insert-mark-pulse 1s ease-in-out infinite;
+}
+
+@keyframes a4p-rw-insert-mark-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a4p-rw-insert-mark {
+    animation: none;
+  }
 }
 
 .a4p-rw-browser .a4p-rw-b-sync.is-syncing svg {
